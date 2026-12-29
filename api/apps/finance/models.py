@@ -104,6 +104,8 @@ class FinanceTransaction(VersionedRecord):
         choices=Frequency.choices,
         default=Frequency.ONE_TIME,
     )
+    recurring_months = models.PositiveIntegerField(null=True, blank=True)
+    recurring_end_date = models.DateField(null=True, blank=True)
     change_reason = models.CharField(max_length=240, blank=True, default="")
     receipt_image_encrypted = models.TextField(blank=True, default="", editable=False)
     receipt_mime = models.CharField(max_length=40, blank=True, default="")
@@ -132,6 +134,10 @@ class FinanceTransaction(VersionedRecord):
                 name="finance_transaction_amount_positive",
             ),
             models.CheckConstraint(
+                condition=Q(recurring_months__isnull=True) | Q(recurring_months__gte=1),
+                name="finance_tx_recurring_months_pos",
+            ),
+            models.CheckConstraint(
                 condition=(
                     Q(approval_status="not_required")
                     | (
@@ -150,6 +156,15 @@ class FinanceTransaction(VersionedRecord):
         ]
 
     def save(self, *args, **kwargs):
+        from .recurring import compute_recurring_end_date
+
+        if self.frequency == self.Frequency.MONTHLY and self.transaction_date:
+            self.recurring_end_date = compute_recurring_end_date(
+                self.transaction_date, self.recurring_months
+            )
+        else:
+            self.recurring_months = None
+            self.recurring_end_date = None
         if self.seq_id is None and self.version_number == 1 and not self.display_id:
             from apps.core.identifiers import next_seq_and_display_id
             self.seq_id, self.display_id = next_seq_and_display_id(

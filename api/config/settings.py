@@ -134,6 +134,7 @@ INSTALLED_APPS = [
     "apps.messaging.apps.MessagingConfig",
     "apps.complaints.apps.ComplaintsConfig",
     "apps.features.apps.FeaturesConfig",
+    "apps.platform_content.apps.PlatformContentConfig",
 ]
 
 MIDDLEWARE = [

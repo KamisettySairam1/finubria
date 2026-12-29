@@ -19,4 +19,5 @@ urlpatterns = [
     path("api/v1/messaging/", include("apps.messaging.urls")),
     path("api/v1/complaints/", include("apps.complaints.urls")),
     path("api/v1/features/", include("apps.features.urls")),
+    path("api/v1/content/", include("apps.platform_content.urls")),
 ]

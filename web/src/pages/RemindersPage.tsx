@@ -14,6 +14,7 @@ import { useSession } from "../app/SessionContext";
 import { getProfile, type UserProfile } from "../features/authentication/api";
 import { SendNotificationModal } from "../features/communications/SendNotificationModal";
 import {
+  confirmReminderPayment,
   createReminder,
   deleteReminder,
   listReminders,
@@ -383,8 +384,7 @@ export function RemindersPage() {
                         style={{ minHeight: 30, padding: "0 10px", fontSize: 11 }}
                         onClick={() => {
                           setUpdatingId(reminder.id);
-                          void import("../features/reminders/api")
-                            .then(({ confirmReminderPayment }) => confirmReminderPayment(reminder.id, csrfToken))
+                          void confirmReminderPayment(reminder.id, csrfToken)
                             .then((saved) => {
                               setReminders((curr) => replaceVersion(curr, reminder, saved));
                               showAlert("Payment confirmed and reminder marked complete.", "success");

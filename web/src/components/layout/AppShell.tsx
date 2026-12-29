@@ -1,9 +1,18 @@
-import type { ReactNode } from "react";
+import { Suspense, lazy, type ReactNode } from "react";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
-import { FloatingAiAssistant } from "../../features/assistant/FloatingAiAssistant";
-import { FloatingCalculator } from "../ui/FloatingCalculator";
 import { ProfileCompletionBanner } from "../ui/ProfileCompletionBanner";
 import { HeaderNav } from "./HeaderNav";
+
+const FloatingAiAssistant = lazy(() =>
+  import("../../features/assistant/FloatingAiAssistant").then((m) => ({
+    default: m.FloatingAiAssistant,
+  })),
+);
+const FloatingCalculator = lazy(() =>
+  import("../ui/FloatingCalculator").then((m) => ({
+    default: m.FloatingCalculator,
+  })),
+);
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { getMeta, isEnabled } = useFeatureConfig();
@@ -59,8 +68,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </footer>
       </main>
-      <FloatingCalculator />
-      {isEnabled("ai_assistant") && <FloatingAiAssistant />}
+      <Suspense fallback={null}>
+        <FloatingCalculator />
+        {isEnabled("ai_assistant") && <FloatingAiAssistant />}
+      </Suspense>
     </div>
   );
 }

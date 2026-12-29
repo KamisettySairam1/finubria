@@ -15,6 +15,7 @@ from apps.finance.models import (
     FinancialAsset,
     FinancialLiability,
 )
+from apps.finance.recurring import recurring_applies_to_month
 from apps.loans.models import Loan
 
 from .serializers import FinancialSummarySerializer
@@ -73,17 +74,58 @@ class FinancialSummaryView(APIView):
             income=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.INCOME)),
             expenses=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.EXPENSE)),
         )
-        monthly_take_home_income = request.user.monthly_take_home_income
-        base_monthly_income = monthly_take_home_income or Decimal("0.00")
-        base_period_income = base_monthly_income * period_months
-        additional_income = period_totals["income"] or Decimal("0.00")
-        income = base_period_income + additional_income
-        expenses = period_totals["expenses"] or Decimal("0.00")
-        category_breakdown = list(
+        # Recurring monthly transactions started BEFORE the current month carry forward automatically
+        # for every active month until their recurring_months schedule completes (zero double-counting).
+        recurring_monthly_txs = list(
+            FinanceTransaction.objects.filter(
+                user=request.user,
+                is_deleted=False,
+                is_active=True,
+                is_current=True,
+                approval_status__in=(
+                    FinanceTransaction.ApprovalStatus.NOT_REQUIRED,
+                    FinanceTransaction.ApprovalStatus.APPROVED,
+                ),
+                frequency=FinanceTransaction.Frequency.MONTHLY,
+                transaction_date__lte=today,
+            ).filter(
+                Q(recurring_end_date__isnull=True) | Q(recurring_end_date__gte=chart_months[0])
+            )
+        )
+        period_month_list = [
+            date(today.year, m, 1)
+            for m in range(1 if is_year else today.month, today.month + 1)
+        ]
+        recurring_income_add = Decimal("0.00")
+        recurring_expense_add = Decimal("0.00")
+        category_map: dict[str, Decimal] = {}
+        for row in (
             period_transactions.filter(kind=FinanceTransaction.Kind.EXPENSE)
             .values("category")
             .annotate(amount=Sum("amount"))
-            .order_by("-amount", "category")
+        ):
+            category_map[row["category"]] = row["amount"] or Decimal("0.00")
+
+        for rtx in recurring_monthly_txs:
+            for m_date in period_month_list:
+                if recurring_applies_to_month(rtx, m_date, exclude_start_month=True):
+                    if rtx.kind == FinanceTransaction.Kind.INCOME:
+                        recurring_income_add += rtx.amount
+                    elif rtx.kind == FinanceTransaction.Kind.EXPENSE:
+                        recurring_expense_add += rtx.amount
+                        category_map[rtx.category] = (
+                            category_map.get(rtx.category, Decimal("0.00")) + rtx.amount
+                        )
+
+        monthly_take_home_income = request.user.monthly_take_home_income
+        base_monthly_income = monthly_take_home_income or Decimal("0.00")
+        base_period_income = base_monthly_income * period_months
+        additional_income = (period_totals["income"] or Decimal("0.00")) + recurring_income_add
+        income = base_period_income + additional_income
+        expenses = (period_totals["expenses"] or Decimal("0.00")) + recurring_expense_add
+        category_breakdown = sorted(
+            [{"category": cat, "amount": amt} for cat, amt in category_map.items()],
+            key=lambda item: (-item["amount"], item["category"]),
         )
 
         monthly_records = (
@@ -110,15 +152,26 @@ class FinancialSummaryView(APIView):
             date(record["month"].year, record["month"].month, 1): record
             for record in monthly_records
         }
-        cash_flow = [
-            {
-                "month": month_abbr[month.month],
-                "income": base_monthly_income
-                + (monthly_by_date.get(month, {}).get("income") or Decimal("0.00")),
-                "expenses": monthly_by_date.get(month, {}).get("expenses") or Decimal("0.00"),
-            }
-            for month in chart_months
-        ]
+        cash_flow = []
+        for month in chart_months:
+            rec_inc = Decimal("0.00")
+            rec_exp = Decimal("0.00")
+            for rtx in recurring_monthly_txs:
+                if recurring_applies_to_month(rtx, month, exclude_start_month=True):
+                    if rtx.kind == FinanceTransaction.Kind.INCOME:
+                        rec_inc += rtx.amount
+                    elif rtx.kind == FinanceTransaction.Kind.EXPENSE:
+                        rec_exp += rtx.amount
+            cash_flow.append(
+                {
+                    "month": month_abbr[month.month],
+                    "income": base_monthly_income
+                    + (monthly_by_date.get(month, {}).get("income") or Decimal("0.00"))
+                    + rec_inc,
+                    "expenses": (monthly_by_date.get(month, {}).get("expenses") or Decimal("0.00"))
+                    + rec_exp,
+                }
+            )
         loans = Loan.objects.filter(
             user=request.user,
             is_deleted=False,

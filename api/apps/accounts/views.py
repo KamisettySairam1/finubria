@@ -41,7 +41,7 @@ def _device_limit_response(active_sessions):
         {
             "code": "max_devices_reached",
             "detail": (
-                f"This account is already signed in on {max_devices} device(s) "
+                f"This account is already signed in on {len(active)} device(s) "
                 f"(maximum allowed: {max_devices}). Sign out from another device or "
                 "replace the oldest session to continue."
             ),
@@ -62,6 +62,8 @@ def _session_payload(user, request=None):
         "avatar_url": getattr(user, "avatar_url", ""),
         "preferred_currency": getattr(user, "preferred_currency", "INR") or "INR",
         "preferred_timezone": getattr(user, "preferred_timezone", "Asia/Kolkata") or "Asia/Kolkata",
+        "preferred_language": getattr(user, "preferred_language", "en") or "en",
+        "accepted_terms_version": getattr(user, "accepted_terms_version", "") or "",
         "email_verified": bool(getattr(user, "email_verified", False)),
         "kyc_status": getattr(user, "kyc_status", "unverified"),
         "digilocker_verified": getattr(user, "digilocker_verified", False),
@@ -262,9 +264,19 @@ class RegisterView(APIView):
             email_verified = True
 
         user = serializer.save()
+        update_fields = []
         if email_verified:
             user.email_verified = True
-            user.save(update_fields=["email_verified"])
+            update_fields.append("email_verified")
+        if serializer.validated_data.get("accepted_terms", False):
+            from apps.platform_content.models import AppInfoSection
+
+            terms = AppInfoSection.objects.filter(section_key="terms", is_published=True).first()
+            user.accepted_terms_version = terms.version if terms else "1.0"
+            user.accepted_terms_at = timezone.now()
+            update_fields.extend(["accepted_terms_version", "accepted_terms_at"])
+        if update_fields:
+            user.save(update_fields=update_fields)
         login(request, user)
         register_tracked_session(request, user)
         if not getattr(user, "profile_photo_encrypted", "") and (

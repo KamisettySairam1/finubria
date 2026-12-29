@@ -83,6 +83,13 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
     can_decide = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
     has_receipt = serializers.SerializerMethodField()
+    recurring_progress = serializers.SerializerMethodField()
+    recurring_months = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=1,
+        max_value=600,
+    )
     receipt_image_data = serializers.CharField(
         required=False,
         allow_blank=True,
@@ -117,6 +124,9 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
             "category",
             "description",
             "frequency",
+            "recurring_months",
+            "recurring_end_date",
+            "recurring_progress",
             "change_reason",
             "transaction_date",
             "idempotency_key",
@@ -161,6 +171,8 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
             "decided_at",
             "can_decide",
             "is_owner",
+            "recurring_end_date",
+            "recurring_progress",
             "is_current",
             "is_deleted",
             "created_at",
@@ -202,6 +214,12 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
 
     def get_has_receipt(self, tx):
         return bool(getattr(tx, "receipt_image_encrypted", ""))
+
+    def get_recurring_progress(self, tx):
+        from django.utils import timezone
+        from .recurring import compute_recurring_progress
+
+        return compute_recurring_progress(tx, timezone.localdate())
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -256,6 +274,7 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
                 "category",
                 "description",
                 "frequency",
+                "recurring_months",
                 "transaction_date",
             }
             changed = any(

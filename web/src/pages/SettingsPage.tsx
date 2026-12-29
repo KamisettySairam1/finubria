@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useTheme } from "../app/ThemeContext";
 import { useSession } from "../app/SessionContext";
+import { LANGUAGE_OPTIONS, useI18n, type SupportedLanguage } from "../i18n/I18nContext";
 import { FormField, MoneyField, SelectField } from "../components/ui/FormField";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
@@ -43,6 +44,7 @@ const page = {
 
 export function SettingsPage() {
   const { theme, setTheme, error: themeError } = useTheme();
+  const { language, setLanguage, t } = useI18n();
   const { getMeta, isEnabled } = useFeatureConfig();
   const meta = getMeta("settings");
   const kycEnabled = isEnabled("kyc_verification");
@@ -266,9 +268,9 @@ export function SettingsPage() {
     <>
       <section className="page-heading">
         <div>
-          <p className="eyebrow">{String(meta.eyebrow || page.eyebrow)}</p>
-          <h1>{String(meta.title || page.title)}</h1>
-          <p className="welcome-copy">{String(meta.subtitle || meta.description || page.description)}</p>
+          <p className="eyebrow">{t("settings.eyebrow", String(meta.eyebrow || page.eyebrow))}</p>
+          <h1>{t("settings.title", String(meta.title || page.title))}</h1>
+          <p className="welcome-copy">{t("settings.description", String(meta.subtitle || meta.description || page.description))}</p>
         </div>
       </section>
       {themeError && <div className="inline-alert" role="alert">{themeError}</div>}
@@ -398,10 +400,10 @@ export function SettingsPage() {
           </form>
         )}
       </section>
-      <section className="panel form-panel account-password-panel">
+      <section className="panel form-panel account-password-panel" data-search-target="password">
         <div className="panel-heading form-panel-heading">
           <div>
-            <h2>{hasExistingPassword ? page.password : "Set a password"}</h2>
+            <h2>{hasExistingPassword ? t("settings.changePassword", page.password) : t("settings.setPassword", "Set a password")}</h2>
             <p>
               {hasExistingPassword
                 ? page.passwordDescription
@@ -460,13 +462,15 @@ export function SettingsPage() {
         </form>
       </section>
       {kycEnabled && (
-        <KycVerificationPanel profile={profile} onUpdated={(next) => { setProfile(next); setSavedProfile(next); }} />
+        <div data-search-target="kyc">
+          <KycVerificationPanel profile={profile} onUpdated={(next) => { setProfile(next); setSavedProfile(next); }} />
+        </div>
       )}
       {sessionSecurityEnabled && <ActiveSessionsPanel />}
       <section className="panel settings-panel">
         <div className="settings-copy">
-          <h2>{page.appearance}</h2>
-          <p>{page.appearanceDescription}</p>
+          <h2>{t("settings.appearance", page.appearance)}</h2>
+          <p>{t("settings.appearanceDesc", page.appearanceDescription)}</p>
         </div>
         <div className="theme-choice" role="group" aria-label={page.appearance}>
           <button
@@ -476,7 +480,7 @@ export function SettingsPage() {
             onClick={() => setTheme("light")}
           >
             <span className="theme-preview theme-preview-light" aria-hidden="true" />
-            {page.light}
+            {t("settings.light", page.light)}
           </button>
           <button
             className={`theme-choice-button${theme === "dark" ? " selected" : ""}`}
@@ -485,13 +489,32 @@ export function SettingsPage() {
             onClick={() => setTheme("dark")}
           >
             <span className="theme-preview theme-preview-dark" aria-hidden="true" />
-            {page.dark}
+            {t("settings.dark", page.dark)}
           </button>
         </div>
-        <div className="settings-locale-grid" style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginTop: 6 }}>
+        <div
+          className="settings-locale-grid"
+          data-search-target="currency"
+          style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 12, marginTop: 6 }}
+        >
+          <div data-search-target="language">
+            <SelectField
+              id="pref-language"
+              label={t("settings.language", "App language")}
+              options={LANGUAGE_OPTIONS.map((opt) => ({
+                value: opt.code,
+                label: `${opt.native} (${opt.label})`,
+              }))}
+              value={language}
+              onChange={(nextLang) => {
+                setLanguage(nextLang as SupportedLanguage);
+                showAlert(`Language switched to ${LANGUAGE_OPTIONS.find((o) => o.code === nextLang)?.label ?? nextLang}.`, "success");
+              }}
+            />
+          </div>
           <SelectField
             id="pref-currency"
-            label="Preferred currency"
+            label={t("settings.currency", "Preferred currency")}
             options={CURRENCY_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
             value={profile?.preferred_currency ?? "INR"}
             onChange={(nextCur) => {
@@ -500,7 +523,7 @@ export function SettingsPage() {
           />
           <SelectField
             id="pref-timezone"
-            label="Preferred timezone"
+            label={t("settings.timezone", "Preferred timezone")}
             options={TIMEZONE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
             value={profile?.preferred_timezone ?? "Asia/Kolkata"}
             onChange={(nextTz) => {
@@ -508,19 +531,25 @@ export function SettingsPage() {
             }}
           />
         </div>
-        <p className="settings-note">{page.saveNote}</p>
+        <p className="settings-note">{t("settings.saveNote", page.saveNote)}</p>
       </section>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 15 }}>
-        <button className="secondary-button" type="button" onClick={() => void signOut()}>
-          {page.signOut}
+        <button
+          className="secondary-button"
+          type="button"
+          data-search-target="sign-out"
+          onClick={() => void signOut()}
+        >
+          {t("profile.signOut", page.signOut)}
         </button>
         <button
           className="confirm-destructive-button"
           type="button"
+          data-search-target="delete-account"
           disabled={deletingAccount}
           onClick={() => void handleDeleteAccount()}
         >
-          {deletingAccount ? "Disabling…" : "Delete account"}
+          {deletingAccount ? "Disabling…" : t("settings.deleteAccount", "Delete account")}
         </button>
       </div>
     </>

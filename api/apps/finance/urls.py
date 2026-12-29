@@ -1,6 +1,11 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .import_views import (
+    TransactionImportCommitView,
+    TransactionImportPreviewView,
+    TransactionImportTemplateView,
+)
 from .views import (
     CounterpartySearchView,
     FinanceAccountViewSet,
@@ -23,5 +28,8 @@ router.register("goals", FinancialGoalViewSet, basename="goal")
 
 urlpatterns = [
     path("users/search/", CounterpartySearchView.as_view(), name="user-search"),
+    path("transactions/import/template/", TransactionImportTemplateView.as_view(), name="tx-import-template"),
+    path("transactions/import/preview/", TransactionImportPreviewView.as_view(), name="tx-import-preview"),
+    path("transactions/import/commit/", TransactionImportCommitView.as_view(), name="tx-import-commit"),
     *router.urls,
 ]

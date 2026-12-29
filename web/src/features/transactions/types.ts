@@ -17,6 +17,18 @@ export type TransactionApprovalStatus =
 
 export type RecordFrequency = "one_time" | "daily" | "monthly" | "annually";
 
+export type RecurringProgress = {
+  is_recurring_monthly: boolean;
+  recurring_months: number | null;
+  recurring_end_date: string | null;
+  months_completed: number;
+  months_remaining: number | null;
+  total_commitment: string | null;
+  paid_to_date: string | null;
+  remaining_amount: string | null;
+  recurring_status: "none" | "upcoming" | "active" | "ongoing" | "completed";
+};
+
 export type TransactionRecord = LifecycleRecord & {
   id: string;
   seq_id?: number;
@@ -27,6 +39,9 @@ export type TransactionRecord = LifecycleRecord & {
   category: string;
   description: string;
   frequency?: RecordFrequency;
+  recurring_months?: number | null;
+  recurring_end_date?: string | null;
+  recurring_progress?: RecurringProgress;
   change_reason?: string;
   transaction_date: string;
   owner_username?: string;
@@ -51,6 +66,7 @@ export type TransactionInput = {
   category: string;
   description: string;
   frequency?: RecordFrequency;
+  recurring_months?: number | null;
   change_reason?: string;
   transaction_date: string;
   counterparty_username?: string;

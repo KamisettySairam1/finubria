@@ -115,3 +115,94 @@ export function searchCounterparties(
     { signal },
   );
 }
+
+export type ImportPreviewRow = {
+  row_number: number;
+  include: boolean;
+  status: "valid" | "warning" | "error";
+  is_duplicate: boolean;
+  errors: string[];
+  warnings: string[];
+  transaction_date: string;
+  kind: TransactionInput["kind"];
+  amount: string;
+  category: string;
+  description: string;
+  frequency: NonNullable<TransactionInput["frequency"]>;
+  recurring_months: number | null;
+  currency: string;
+};
+
+export type ImportPreviewResponse = {
+  source_type: "csv" | "xlsx" | "pdf";
+  filename: string;
+  total_rows: number;
+  valid_count: number;
+  error_count: number;
+  duplicate_count: number;
+  parser_note: string;
+  rows: ImportPreviewRow[];
+};
+
+export async function downloadImportTemplate(format: "csv" | "xlsx"): Promise<void> {
+  const apiBase = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+  const response = await fetch(
+    `${apiBase}/finance/transactions/import/template/?format=${format}`,
+    { credentials: "include" },
+  );
+  if (!response.ok) {
+    throw new Error("Could not download template.");
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `dhansetu-transactions-template.${format}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export async function previewTransactionImport(
+  file: File,
+  csrfToken: string,
+): Promise<ImportPreviewResponse> {
+  const apiBase = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch(`${apiBase}/finance/transactions/import/preview/`, {
+    method: "POST",
+    credentials: "include",
+    headers: csrfToken ? { "X-CSRFToken": csrfToken } : undefined,
+    body,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(typeof data?.detail === "string" ? data.detail : "Could not read file.");
+  }
+  return data as ImportPreviewResponse;
+}
+
+export function commitTransactionImport(
+  rows: Array<{
+    transaction_date: string;
+    kind: string;
+    amount: string;
+    category: string;
+    description: string;
+    frequency: string;
+    recurring_months: number | null;
+  }>,
+  csrfToken: string,
+): Promise<{
+  created_count: number;
+  skipped_count: number;
+  created_transactions: TransactionRecord[];
+}> {
+  return apiRequest("/finance/transactions/import/commit/", {
+    method: "POST",
+    body: { rows },
+    csrfToken,
+  });
+}
