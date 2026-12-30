@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { Suspense, lazy, useEffect, useState, type FormEvent } from "react";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useTheme } from "../app/ThemeContext";
 import { useSession } from "../app/SessionContext";
+import { LANGUAGE_OPTIONS, useI18n, type SupportedLanguage } from "../i18n/I18nContext";
 import { FormField, MoneyField, SelectField } from "../components/ui/FormField";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
@@ -21,6 +22,13 @@ import {
   setActiveLocalePrefs,
 } from "../shared/formatters";
 import { ApiError } from "../shared/api";
+import { fetchMySubscription, type MySubscriptionResponse } from "../features/subscriptions/api";
+
+const SubscriptionsModal = lazy(() =>
+  import("../features/subscriptions/SubscriptionsModal").then((m) => ({
+    default: m.SubscriptionsModal,
+  })),
+);
 
 const page = {
   eyebrow: "PREFERENCES",
@@ -43,6 +51,7 @@ const page = {
 
 export function SettingsPage() {
   const { theme, setTheme, error: themeError } = useTheme();
+  const { language, setLanguage, t } = useI18n();
   const { getMeta, isEnabled } = useFeatureConfig();
   const meta = getMeta("settings");
   const kycEnabled = isEnabled("kyc_verification");
@@ -51,6 +60,8 @@ export function SettingsPage() {
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [mySub, setMySub] = useState<MySubscriptionResponse | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [savedProfile, setSavedProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -82,6 +93,26 @@ export function SettingsPage() {
     );
     return () => {
       active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadSub = () => {
+      void fetchMySubscription().then(
+        (res) => {
+          if (active) setMySub(res);
+        },
+        () => {
+          // ignore if unavailable
+        },
+      );
+    };
+    loadSub();
+    window.addEventListener("dhansetu:sync-tick", loadSub);
+    return () => {
+      active = false;
+      window.removeEventListener("dhansetu:sync-tick", loadSub);
     };
   }, []);
 
@@ -266,9 +297,9 @@ export function SettingsPage() {
     <>
       <section className="page-heading">
         <div>
-          <p className="eyebrow">{String(meta.eyebrow || page.eyebrow)}</p>
-          <h1>{String(meta.title || page.title)}</h1>
-          <p className="welcome-copy">{String(meta.subtitle || meta.description || page.description)}</p>
+          <p className="eyebrow">{t("settings.eyebrow", String(meta.eyebrow || page.eyebrow))}</p>
+          <h1>{t("settings.title", String(meta.title || page.title))}</h1>
+          <p className="welcome-copy">{t("settings.description", String(meta.subtitle || meta.description || page.description))}</p>
         </div>
       </section>
       {themeError && <div className="inline-alert" role="alert">{themeError}</div>}
@@ -398,10 +429,10 @@ export function SettingsPage() {
           </form>
         )}
       </section>
-      <section className="panel form-panel account-password-panel">
+      <section className="panel form-panel account-password-panel" data-search-target="password">
         <div className="panel-heading form-panel-heading">
           <div>
-            <h2>{hasExistingPassword ? page.password : "Set a password"}</h2>
+            <h2>{hasExistingPassword ? t("settings.changePassword", page.password) : t("settings.setPassword", "Set a password")}</h2>
             <p>
               {hasExistingPassword
                 ? page.passwordDescription
@@ -460,13 +491,47 @@ export function SettingsPage() {
         </form>
       </section>
       {kycEnabled && (
-        <KycVerificationPanel profile={profile} onUpdated={(next) => { setProfile(next); setSavedProfile(next); }} />
+        <div data-search-target="kyc">
+          <KycVerificationPanel profile={profile} onUpdated={(next) => { setProfile(next); setSavedProfile(next); }} />
+        </div>
       )}
       {sessionSecurityEnabled && <ActiveSessionsPanel />}
+      <section className="panel sub-settings-card" data-search-target="subscription">
+        <div className="sub-settings-copy">
+          <div className="sub-settings-title-row">
+            <h2>Subscription &amp; Plan</h2>
+            <span className="sub-badge is-current">
+              {mySub?.plan?.name || "Plus"} · {mySub?.plan?.price_inr === 0 || !mySub ? "Free Beta" : `₹${Math.round(mySub.plan.price_inr)}/mo`}
+            </span>
+          </div>
+          <p>
+            {mySub?.plan
+              ? `${mySub.plan.max_devices} device${mySub.plan.max_devices === 1 ? "" : "s"} · ${
+                  mySub.plan.max_monthly_transactions === 0
+                    ? "Unlimited transactions"
+                    : `${mySub.plan.max_monthly_transactions} txns/mo`
+                } · ${
+                  mySub.plan.ai_queries_per_hour === 0
+                    ? "AI locked"
+                    : mySub.plan.ai_queries_per_hour >= 9999
+                      ? "Unlimited AI"
+                      : `${mySub.plan.ai_queries_per_hour} AI queries/hr`
+                }`
+              : "Enjoy Plus free during Beta — compare Free, Plus & upcoming Pro."}
+          </p>
+        </div>
+        <button
+          className="primary-button"
+          type="button"
+          onClick={() => setPlansOpen(true)}
+        >
+          Compare Plans
+        </button>
+      </section>
       <section className="panel settings-panel">
         <div className="settings-copy">
-          <h2>{page.appearance}</h2>
-          <p>{page.appearanceDescription}</p>
+          <h2>{t("settings.appearance", page.appearance)}</h2>
+          <p>{t("settings.appearanceDesc", page.appearanceDescription)}</p>
         </div>
         <div className="theme-choice" role="group" aria-label={page.appearance}>
           <button
@@ -476,7 +541,7 @@ export function SettingsPage() {
             onClick={() => setTheme("light")}
           >
             <span className="theme-preview theme-preview-light" aria-hidden="true" />
-            {page.light}
+            {t("settings.light", page.light)}
           </button>
           <button
             className={`theme-choice-button${theme === "dark" ? " selected" : ""}`}
@@ -485,13 +550,32 @@ export function SettingsPage() {
             onClick={() => setTheme("dark")}
           >
             <span className="theme-preview theme-preview-dark" aria-hidden="true" />
-            {page.dark}
+            {t("settings.dark", page.dark)}
           </button>
         </div>
-        <div className="settings-locale-grid" style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginTop: 6 }}>
+        <div
+          className="settings-locale-grid"
+          data-search-target="currency"
+          style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 12, marginTop: 6 }}
+        >
+          <div data-search-target="language">
+            <SelectField
+              id="pref-language"
+              label={t("settings.language", "App language")}
+              options={LANGUAGE_OPTIONS.map((opt) => ({
+                value: opt.code,
+                label: `${opt.native} (${opt.label})`,
+              }))}
+              value={language}
+              onChange={(nextLang) => {
+                setLanguage(nextLang as SupportedLanguage);
+                showAlert(`Language switched to ${LANGUAGE_OPTIONS.find((o) => o.code === nextLang)?.label ?? nextLang}.`, "success");
+              }}
+            />
+          </div>
           <SelectField
             id="pref-currency"
-            label="Preferred currency"
+            label={t("settings.currency", "Preferred currency")}
             options={CURRENCY_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
             value={profile?.preferred_currency ?? "INR"}
             onChange={(nextCur) => {
@@ -500,7 +584,7 @@ export function SettingsPage() {
           />
           <SelectField
             id="pref-timezone"
-            label="Preferred timezone"
+            label={t("settings.timezone", "Preferred timezone")}
             options={TIMEZONE_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
             value={profile?.preferred_timezone ?? "Asia/Kolkata"}
             onChange={(nextTz) => {
@@ -508,21 +592,32 @@ export function SettingsPage() {
             }}
           />
         </div>
-        <p className="settings-note">{page.saveNote}</p>
+        <p className="settings-note">{t("settings.saveNote", page.saveNote)}</p>
       </section>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 15 }}>
-        <button className="secondary-button" type="button" onClick={() => void signOut()}>
-          {page.signOut}
+        <button
+          className="secondary-button"
+          type="button"
+          data-search-target="sign-out"
+          onClick={() => void signOut()}
+        >
+          {t("profile.signOut", page.signOut)}
         </button>
         <button
           className="confirm-destructive-button"
           type="button"
+          data-search-target="delete-account"
           disabled={deletingAccount}
           onClick={() => void handleDeleteAccount()}
         >
-          {deletingAccount ? "Disabling…" : "Delete account"}
+          {deletingAccount ? "Disabling…" : t("settings.deleteAccount", "Delete account")}
         </button>
       </div>
+      <Suspense fallback={null}>
+        {plansOpen && (
+          <SubscriptionsModal open={plansOpen} onClose={() => setPlansOpen(false)} />
+        )}
+      </Suspense>
     </>
   );
 }

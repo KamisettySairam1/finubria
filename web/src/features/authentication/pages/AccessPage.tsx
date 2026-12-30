@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useFeatureConfig } from "../../../app/FeatureConfigContext";
 import { useSession } from "../../../app/SessionContext";
@@ -6,6 +6,10 @@ import { useCustomAlert } from "../../../components/ui/CustomAlertService";
 import { FormField } from "../../../components/ui/FormField";
 import { ApiError } from "../../../shared/api";
 import authBackdrop from "../../../assets/auth-backdrop.webp";
+
+const ContentInfoModal = lazy(() =>
+  import("../../platform/ContentInfoModal").then((m) => ({ default: m.ContentInfoModal })),
+);
 import {
   changePasswordWithCredentials,
   fetchCsrfToken,
@@ -45,10 +49,10 @@ declare global {
 const copy = {
   login: {
     eyebrow: "WELCOME BACK",
-    title: "Sign in to DhanSetu",
+    title: "Sign in to Finubria",
     description: "Access your personal finances securely.",
     submit: "Sign in",
-    switchText: "New to DhanSetu?",
+    switchText: "New to Finubria?",
     switchLabel: "Create an account",
     switchPath: "/register",
   },
@@ -102,8 +106,7 @@ export function AccessPage({ mode }: AccessPageProps) {
   const { showAlert } = useCustomAlert();
   const { getMeta, isEnabled } = useFeatureConfig();
   const brandMeta = getMeta("brand");
-  const brandName = String(brandMeta.display_name || "DhanSetu");
-  const brandMark = String(brandMeta.mark || brandName.slice(0, 1).toUpperCase() || "D");
+  const brandName = String(brandMeta.display_name || "Finubria");
   const googleAuthEnabled = isEnabled("google_auth");
   const googleAuthLabel = String(getMeta("google_auth").display_name || "Continue with Google");
   const [authView, setAuthView] = useState<"default" | "forgot" | "change">("default");
@@ -114,6 +117,8 @@ export function AccessPage({ mode }: AccessPageProps) {
   const [signupOtpSending, setSignupOtpSending] = useState(false);
   const [signupOtpCooldown, setSignupOtpCooldown] = useState(0);
   const [password, setPassword] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotStep, setForgotStep] = useState<"request" | "verify">("request");
   const [forgotOtp, setForgotOtp] = useState("");
@@ -147,6 +152,8 @@ export function AccessPage({ mode }: AccessPageProps) {
     setSignupOtpSending(false);
     setSignupOtpCooldown(0);
     setPassword("");
+    setAcceptedTerms(false);
+    setTermsOpen(false);
     setForgotEmail("");
     setForgotStep("request");
     setForgotOtp("");
@@ -379,13 +386,21 @@ export function AccessPage({ mode }: AccessPageProps) {
           showAlert(`Signed in to ${brandName}.`, "success");
         }
       } else {
+        if (!acceptedTerms) {
+          const msg = "Please read and accept the Terms & Conditions to create your account.";
+          setFieldErrors({ accepted_terms: msg });
+          showAlert(msg, "warning");
+          setSubmitting(false);
+          return;
+        }
         await register({
           username,
           email: email.trim().toLowerCase(),
           password,
           email_otp: signupOtp.trim() || undefined,
+          accepted_terms: true,
         });
-        showAlert("Account created successfully! Welcome to DhanSetu.", "success");
+        showAlert("Account created successfully! Welcome to Finubria.", "success");
       }
       const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
       navigate(redirectTo, { replace: true });
@@ -645,7 +660,7 @@ export function AccessPage({ mode }: AccessPageProps) {
       <div className="ds-auth-shell">
         <section className="access-card ds-fade-up ds-auth-card ds-auth-twilight-card">
         <Link className="brand access-brand" to="/overview">
-          <span className="brand-mark ds-brand-glow">{brandMark}</span>
+          <img className="brand-mark brand-logo-img ds-brand-glow" src="/finubria-logo.svg" alt="" width={40} height={40} />
           <span>{brandName}</span>
         </Link>
         <div key={`${mode}-${authView}-${forgotStep}`} className="ds-form-step-enter">
@@ -962,9 +977,39 @@ export function AccessPage({ mode }: AccessPageProps) {
               required
             />
             {mode === "register" && (
-              <p className="password-guidance">
-                Use at least 8 characters and avoid a commonly used password.
-              </p>
+              <>
+                <p className="password-guidance">
+                  Use at least 8 characters and avoid a commonly used password.
+                </p>
+                <div className="auth-terms-row">
+                  <label className="auth-terms-label" htmlFor="signup-accept-terms">
+                    <input
+                      id="signup-accept-terms"
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      onChange={(e) => {
+                        setAcceptedTerms(e.target.checked);
+                        if (e.target.checked && fieldErrors.accepted_terms) {
+                          setFieldErrors((curr) => ({ ...curr, accepted_terms: "" }));
+                        }
+                      }}
+                    />
+                    <span>
+                      I agree to the{" "}
+                      <button
+                        type="button"
+                        className="auth-terms-link"
+                        onClick={() => setTermsOpen(true)}
+                      >
+                        Terms &amp; Conditions
+                      </button>
+                    </span>
+                  </label>
+                  {fieldErrors.accepted_terms && (
+                    <span className="field-error" role="alert">{fieldErrors.accepted_terms}</span>
+                  )}
+                </div>
+              </>
             )}
             <button
               className="primary-button access-submit"
@@ -1036,6 +1081,21 @@ export function AccessPage({ mode }: AccessPageProps) {
         {brandName} · Your money. Your trust. Your control.
       </p>
       </div>
+      <Suspense fallback={null}>
+        {termsOpen && (
+          <ContentInfoModal
+            open={termsOpen}
+            sectionKey="terms"
+            onClose={() => setTermsOpen(false)}
+            isAcceptedOverride={acceptedTerms}
+            onAcceptOverride={() => {
+              setAcceptedTerms(true);
+              setFieldErrors((curr) => ({ ...curr, accepted_terms: "" }));
+              showAlert("Terms & Conditions accepted.", "success");
+            }}
+          />
+        )}
+      </Suspense>
     </main>
   );
 }

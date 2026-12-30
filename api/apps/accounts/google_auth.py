@@ -128,7 +128,7 @@ def fetch_google_avatar_data_url(avatar_url: str) -> tuple[str, str]:
     max_bytes = 2_600_000
     min_bytes = 5_000
     try:
-        req = Request(high_res_url, headers={"User-Agent": "DhanSetu-KYC-Import/1.0"})
+        req = Request(high_res_url, headers={"User-Agent": "Finubria-KYC-Import/1.0"})
         with urlopen(req, timeout=6) as resp:
             final_host = (urlparse(resp.geturl()).hostname or "").lower()
             if not (

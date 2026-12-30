@@ -14,6 +14,12 @@ class RegistrationSerializer(serializers.Serializer):
     email = serializers.EmailField(required=False, allow_blank=True)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     email_otp = serializers.CharField(required=False, allow_blank=True, max_length=6)
+    accepted_terms = serializers.BooleanField(required=False, default=True)
+
+    def validate_accepted_terms(self, accepted):
+        if accepted is False:
+            raise serializers.ValidationError("Please accept the Terms & Conditions to create your account.")
+        return accepted
 
     def validate_username(self, username):
         user_model = get_user_model()
@@ -41,6 +47,7 @@ class RegistrationSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         validated_data.pop("email_otp", None)
+        validated_data.pop("accepted_terms", None)
         return get_user_model().objects.create_user(**validated_data)
 
 
@@ -95,6 +102,9 @@ class ProfileSerializer(serializers.ModelSerializer):
             "avatar_url",
             "preferred_currency",
             "preferred_timezone",
+            "preferred_language",
+            "accepted_terms_version",
+            "accepted_terms_at",
             "email_verified",
             "profile_completion",
             "is_active",
@@ -112,6 +122,8 @@ class ProfileSerializer(serializers.ModelSerializer):
             "auth_provider",
             "has_password",
             "avatar_url",
+            "accepted_terms_version",
+            "accepted_terms_at",
             "email_verified",
             "profile_completion",
             "is_active",
@@ -206,7 +218,10 @@ class ProfileSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         attrs = super().validate(attrs)
         pan_number = attrs.get("pan_number")
-        if self.instance and not self.instance.pan_encrypted and not pan_number:
+        # Allow preference-only updates (language, currency, timezone) without requiring PAN
+        pref_only_fields = {"preferred_language", "preferred_currency", "preferred_timezone"}
+        is_pref_only = bool(attrs) and set(attrs.keys()).issubset(pref_only_fields)
+        if self.instance and not self.instance.pan_encrypted and not pan_number and not is_pref_only:
             raise serializers.ValidationError(
                 {"pan_number": "PAN is required to complete your profile."}
             )

@@ -14,6 +14,7 @@ import { useSession } from "../app/SessionContext";
 import { getProfile, type UserProfile } from "../features/authentication/api";
 import { SendNotificationModal } from "../features/communications/SendNotificationModal";
 import {
+  confirmReminderPayment,
   createReminder,
   deleteReminder,
   listReminders,
@@ -316,7 +317,7 @@ export function RemindersPage() {
             <p>{dueCount} due · {upcomingCount} upcoming · {currentReminders.length - dueCount - upcomingCount} completed</p>
           </div>
           <ExportButtons
-            filename="dhansetu-reminders"
+            filename="finubria-reminders"
             title="Reminders List"
             columns={[
               { header: "Title", value: (r) => r.title },
@@ -383,8 +384,7 @@ export function RemindersPage() {
                         style={{ minHeight: 30, padding: "0 10px", fontSize: 11 }}
                         onClick={() => {
                           setUpdatingId(reminder.id);
-                          void import("../features/reminders/api")
-                            .then(({ confirmReminderPayment }) => confirmReminderPayment(reminder.id, csrfToken))
+                          void confirmReminderPayment(reminder.id, csrfToken)
                             .then((saved) => {
                               setReminders((curr) => replaceVersion(curr, reminder, saved));
                               showAlert("Payment confirmed and reminder marked complete.", "success");
@@ -437,10 +437,10 @@ export function RemindersPage() {
         defaultRecipientType={notifyTarget?.recipient_type ?? "self"}
         defaultEmail={notifyTarget?.recipient_email || profile?.email || ""}
         defaultPhone={notifyTarget?.recipient_phone || profile?.mobile_number || ""}
-        defaultSubject={notifyTarget ? `DhanSetu Reminder: ${notifyTarget.title}` : ""}
+        defaultSubject={notifyTarget ? `Finubria Reminder: ${notifyTarget.title}` : ""}
         defaultMessage={
           notifyTarget
-            ? `Reminder from DhanSetu: ${notifyTarget.title}\nDue: ${formatDueAt(notifyTarget.due_at)}${notifyTarget.notes ? `\nNotes: ${notifyTarget.notes}` : ""}`
+            ? `Reminder from Finubria: ${notifyTarget.title}\nDue: ${formatDueAt(notifyTarget.due_at)}${notifyTarget.notes ? `\nNotes: ${notifyTarget.notes}` : ""}`
             : ""
         }
       />

@@ -12,12 +12,15 @@ from rest_framework.views import APIView
 from apps.core.audit import audit_snapshot
 from apps.core.lifecycle import versioned_queryset
 from apps.core.versioning import soft_delete_record, update_version
+from .engagement_cache import invalidate_post_engagement
 from .models import (
     DirectConversation,
     DirectMessage,
     MarketplaceAuditEvent,
     MarketplacePost,
     PortfolioProfile,
+    PostComment,
+    PostReaction,
 )
 from .serializers import (
     DirectConversationSerializer,
@@ -73,7 +76,27 @@ class MarketplacePostViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def perform_create(self, serializer):
         from apps.accounts.google_auth import enforce_profile_completion_for_action
+        from apps.subscriptions.services import get_or_create_user_subscription
+
         enforce_profile_completion_for_action(self.request.user, "publishing a community post")
+
+        # Enforce subscription monthly post limit (Free: 5/mo, Plus: 50/mo, Pro: Unlimited=0)
+        sub = get_or_create_user_subscription(self.request.user)
+        if sub and sub.plan.max_monthly_posts > 0:
+            now = timezone.now()
+            month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            used = MarketplacePost.objects.filter(
+                author=self.request.user,
+                version_number=1,
+                is_deleted=False,
+                created_at__gte=month_start,
+            ).count()
+            if used >= sub.plan.max_monthly_posts:
+                raise PermissionDenied(
+                    f"Monthly post limit reached for your {sub.plan.name} plan "
+                    f"({sub.plan.max_monthly_posts} posts/month). Upgrade to post more."
+                )
+
         post = serializer.save(
             author=self.request.user,
             is_active=True,
@@ -109,6 +132,116 @@ class MarketplacePostViewSet(viewsets.ModelViewSet):
                 entity_display_id=post.display_id,
             )
         return Response({"id": str(post.id), "display_id": post.display_id, "reaction_count": post.reaction_count})
+
+    @action(detail=True, methods=["post"], url_path="vote")
+    @transaction.atomic
+    def vote(self, request, pk=None):
+        """Toggle Like / Dislike persisted in PostgreSQL + invalidated in Redis cache."""
+        from apps.notifications.services import create_notification
+
+        post = self.get_object()
+        reaction = (request.data.get("reaction") or "").strip().lower()
+        if reaction not in {PostReaction.Reaction.LIKE, PostReaction.Reaction.DISLIKE}:
+            raise ValidationError({"reaction": "Choose 'like' or 'dislike'."})
+
+        existing = PostReaction.objects.filter(post=post, user=request.user).first()
+        user_reaction = reaction
+        if existing and existing.reaction == reaction:
+            existing.delete()
+            user_reaction = None
+        elif existing:
+            existing.reaction = reaction
+            existing.save(update_fields=["reaction", "updated_at"])
+        else:
+            PostReaction.objects.create(post=post, user=request.user, reaction=reaction)
+            if post.author_id != request.user.id and reaction == PostReaction.Reaction.LIKE:
+                create_notification(
+                    post.author,
+                    kind="post_reaction",
+                    title=f"New like on {post.display_id}",
+                    message=f"{request.user.get_full_name() or request.user.username} liked \"{post.title}\".",
+                    action_path="/community",
+                    entity_type="post",
+                    entity_display_id=post.display_id,
+                )
+
+        counts = invalidate_post_engagement(post.id)
+        MarketplacePost.objects.filter(pk=post.pk).update(reaction_count=counts["likes_count"])
+        return Response(
+            {
+                "id": str(post.id),
+                "user_reaction": user_reaction,
+                **counts,
+            }
+        )
+
+    @action(detail=True, methods=["get", "post"], url_path="comments")
+    def comments(self, request, pk=None):
+        """List or create discussion comments on a post (PostgreSQL + Redis cache)."""
+        from apps.notifications.services import create_notification
+
+        post = self.get_object()
+        if request.method == "GET":
+            rows = PostComment.objects.filter(
+                post=post, is_deleted=False
+            ).select_related("author").order_by("created_at")[:200]
+            return Response(
+                [
+                    {
+                        "id": str(c.id),
+                        "author_username": c.author.username,
+                        "author_display_name": c.author.get_full_name() or c.author.username,
+                        "is_author": c.author_id == request.user.id,
+                        "body": c.body,
+                        "created_at": c.created_at.isoformat(),
+                    }
+                    for c in rows
+                ]
+            )
+
+        body = (request.data.get("body") or "").strip()
+        if not body:
+            raise ValidationError({"body": "Comment cannot be empty."})
+        if len(body) > 1000:
+            raise ValidationError({"body": "Comment must be 1,000 characters or fewer."})
+
+        comment = PostComment.objects.create(post=post, author=request.user, body=body)
+        counts = invalidate_post_engagement(post.id)
+        if post.author_id != request.user.id:
+            create_notification(
+                post.author,
+                kind="post_comment",
+                title=f"New comment on {post.display_id}",
+                message=f"{request.user.get_full_name() or request.user.username}: {body[:100]}",
+                action_path="/community",
+                entity_type="post",
+                entity_display_id=post.display_id,
+            )
+        return Response(
+            {
+                "comment": {
+                    "id": str(comment.id),
+                    "author_username": request.user.username,
+                    "author_display_name": request.user.get_full_name() or request.user.username,
+                    "is_author": True,
+                    "body": comment.body,
+                    "created_at": comment.created_at.isoformat(),
+                },
+                **counts,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=True, methods=["delete"], url_path=r"comments/(?P<comment_id>[^/.]+)")
+    def delete_comment(self, request, pk=None, comment_id=None):
+        post = self.get_object()
+        comment = get_object_or_404(PostComment, id=comment_id, post=post, is_deleted=False)
+        if comment.author_id != request.user.id and post.author_id != request.user.id:
+            raise PermissionDenied("You can only delete your own comments.")
+        comment.is_deleted = True
+        comment.save(update_fields=["is_deleted", "updated_at"])
+        counts = invalidate_post_engagement(post.id)
+        return Response({"deleted": True, **counts})
 
     @transaction.atomic
     def perform_update(self, serializer):

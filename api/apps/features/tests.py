@@ -77,4 +77,4 @@ class FeatureConfigApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         features = response.data["features"]
         self.assertEqual(len(features), len(DEFAULT_FEATURES))
-        self.assertEqual(features["brand"]["config"]["display_name"], "DhanSetu")
+        self.assertEqual(features["brand"]["config"]["display_name"], "Finubria")

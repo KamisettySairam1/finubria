@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 import { ActionIconButton } from "../components/ui/ActionIcon";
 import { DataTable } from "../components/ui/DataTable";
@@ -21,6 +21,10 @@ import {
   updateTransaction,
 } from "../features/transactions/api";
 import { formatMoney } from "../shared/formatters";
+
+const BulkImportModal = lazy(() =>
+  import("../features/transactions/BulkImportModal").then((m) => ({ default: m.BulkImportModal })),
+);
 import {
   transactionCategoryOptions,
   transactionChangeReasonSuggestions,
@@ -48,11 +52,22 @@ const initialForm: TransactionInput = {
   category: "daily-spending",
   description: "",
   frequency: "one_time",
+  recurring_months: null,
   change_reason: "",
   transaction_date: new Date().toISOString().slice(0, 10),
   counterparty_username: "",
   initiator_note: "",
 };
+
+const RECURRING_MONTH_PRESETS = [6, 12, 24, 36, 60, 120, 240];
+
+function previewEndMonth(startDate: string, months: number | null | undefined): string | null {
+  if (!startDate || !months || months < 1) return null;
+  const parsed = new Date(`${startDate}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const target = new Date(parsed.getFullYear(), parsed.getMonth() + (months - 1), 1);
+  return target.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+}
 
 const formMetadata = {
   kindLabel: "Type",
@@ -88,6 +103,7 @@ export function TransactionsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [editingTransaction, setEditingTransaction] = useState<TransactionRecord | null>(null);
@@ -131,7 +147,14 @@ export function TransactionsPage() {
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
-    return () => controller.abort();
+    const onSync = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    window.addEventListener("dhansetu:sync-tick", onSync);
+    return () => {
+      controller.abort();
+      window.removeEventListener("dhansetu:sync-tick", onSync);
+    };
   }, []);
 
   useEffect(() => {
@@ -219,6 +242,7 @@ export function TransactionsPage() {
       category: transaction.category,
       description: transaction.description,
       frequency: transaction.frequency ?? "one_time",
+      recurring_months: transaction.recurring_months ?? null,
       change_reason: "",
       transaction_date: transaction.transaction_date,
     });
@@ -236,6 +260,7 @@ export function TransactionsPage() {
         form.category.trim() === editingTransaction.category.trim() &&
         form.description.trim() === editingTransaction.description.trim() &&
         (form.frequency ?? "one_time") === (editingTransaction.frequency ?? "one_time") &&
+        (form.recurring_months ?? null) === (editingTransaction.recurring_months ?? null) &&
         form.transaction_date === editingTransaction.transaction_date;
       if (unchanged) {
         showAlert("No changes to save. Update a field before saving.", "warning");
@@ -248,9 +273,18 @@ export function TransactionsPage() {
     }
     setSubmitting(true);
     try {
+      const payload: TransactionInput = {
+        ...form,
+        recurring_months:
+          (form.frequency ?? "one_time") === "monthly"
+            ? form.recurring_months && form.recurring_months >= 1
+              ? Math.floor(form.recurring_months)
+              : null
+            : null,
+      };
       const saved = editingTransaction
-        ? await updateTransaction(editingTransaction.id, form, csrfToken)
-        : await createTransaction(form, csrfToken);
+        ? await updateTransaction(editingTransaction.id, payload, csrfToken)
+        : await createTransaction(payload, csrfToken);
       setTransactions((current) =>
         sortTransactions(
           editingTransaction
@@ -354,6 +388,26 @@ export function TransactionsPage() {
   const pendingIncoming = transactions.filter(
     (item) => item.can_decide && item.is_active && item.is_current && !item.is_deleted,
   );
+  const recurringActive = transactions.filter(
+    (item) =>
+      item.is_active &&
+      item.is_current &&
+      !item.is_deleted &&
+      item.frequency === "monthly" &&
+      item.recurring_progress?.is_recurring_monthly &&
+      item.recurring_progress.recurring_status !== "completed" &&
+      (item.approval_status === "not_required" || item.approval_status === "approved" || !item.approval_status),
+  );
+  const recurringExpenseMonthly = recurringActive
+    .filter((item) => item.kind === "expense")
+    .reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const recurringRemainingTotal = recurringActive
+    .filter((item) => item.kind === "expense" && item.recurring_progress?.remaining_amount)
+    .reduce((sum, item) => sum + Number(item.recurring_progress?.remaining_amount || 0), 0);
+  const recurringCurrency = recurringActive[0]?.currency ?? "INR";
+  const isMonthlySelected = (form.frequency ?? "one_time") === "monthly";
+  const numericAmount = Number(String(form.amount || "").replace(/,/g, "")) || 0;
+  const formEndMonth = previewEndMonth(form.transaction_date, form.recurring_months);
 
   return (
     <>
@@ -364,10 +418,19 @@ export function TransactionsPage() {
           <p className="welcome-copy">{String(meta.subtitle || meta.description || transactionPage.description)}</p>
         </div>
         {!showForm && (
-          <button className="primary-button page-action" type="button" onClick={toggleForm}>
-            <span aria-hidden="true">+</span>
-            {String(meta.create_label || transactionPage.createLabel)}
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <button
+              className="secondary-button page-action"
+              type="button"
+              onClick={() => setImportOpen(true)}
+            >
+              📄 Import PDF / Excel / CSV
+            </button>
+            <button className="primary-button page-action" type="button" onClick={toggleForm}>
+              <span aria-hidden="true">+</span>
+              {String(meta.create_label || transactionPage.createLabel)}
+            </button>
+          </div>
         )}
       </section>
 
@@ -376,7 +439,7 @@ export function TransactionsPage() {
           <div className="panel-heading data-panel-heading">
             <div>
               <h2>Pending approvals ({pendingIncoming.length})</h2>
-              <p>Another member recorded a shared transaction with you. Confirm or reject it inside DhanSetu with comments.</p>
+              <p>Another member recorded a shared transaction with you. Confirm or reject it inside Finubria with comments.</p>
             </div>
           </div>
           <div className="approval-cards">
@@ -484,10 +547,94 @@ export function TransactionsPage() {
               options={transactionFrequencyOptions}
               value={form.frequency ?? "one_time"}
               onChange={(frequency) =>
-                setForm((current) => ({ ...current, frequency: frequency as RecordFrequency }))
+                setForm((current) => ({
+                  ...current,
+                  frequency: frequency as RecordFrequency,
+                  recurring_months: frequency === "monthly" ? (current.recurring_months ?? null) : null,
+                }))
               }
               required
             />
+            <div className="tx-recurring-box" style={{ gridColumn: "1 / -1" }}>
+              <label className="tx-recurring-toggle" htmlFor="tx-recurring-monthly-check">
+                <input
+                  id="tx-recurring-monthly-check"
+                  type="checkbox"
+                  checked={isMonthlySelected}
+                  onChange={(e) =>
+                    setForm((current) => ({
+                      ...current,
+                      frequency: e.target.checked ? "monthly" : "one_time",
+                      recurring_months: e.target.checked ? (current.recurring_months ?? 12) : null,
+                    }))
+                  }
+                />
+                <span>
+                  <strong>Regular every month?</strong>
+                  <small>
+                    Track automatically every month until finished (ideal for EMIs, loans, rent, SIPs &amp; subscriptions).
+                  </small>
+                </span>
+              </label>
+
+              {isMonthlySelected && (
+                <div className="tx-recurring-controls">
+                  <div className="tx-recurring-input-row">
+                    <FormField
+                      id="tx-recurring-months"
+                      label="For how many months? (leave blank for ongoing)"
+                      type="number"
+                      min={1}
+                      max={600}
+                      placeholder="e.g. 12, 24, 60"
+                      value={form.recurring_months ? String(form.recurring_months) : ""}
+                      onChange={(e) => {
+                        const raw = e.target.value.trim();
+                        if (!raw) {
+                          setForm((curr) => ({ ...curr, recurring_months: null }));
+                          return;
+                        }
+                        const parsed = Math.min(600, Math.max(1, parseInt(raw, 10) || 1));
+                        setForm((curr) => ({ ...curr, recurring_months: parsed }));
+                      }}
+                    />
+                  </div>
+                  <div className="tx-recurring-presets" role="group" aria-label="Quick month duration presets">
+                    {RECURRING_MONTH_PRESETS.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`ls-chip${form.recurring_months === m ? " is-active" : ""}`}
+                        onClick={() => setForm((curr) => ({ ...curr, recurring_months: m }))}
+                      >
+                        {m} mo
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      className={`ls-chip${!form.recurring_months ? " is-active" : ""}`}
+                      onClick={() => setForm((curr) => ({ ...curr, recurring_months: null }))}
+                    >
+                      Ongoing
+                    </button>
+                  </div>
+                  <div className="tx-recurring-preview">
+                    {form.recurring_months ? (
+                      <span>
+                        <strong>{formatMoney(String(numericAmount), "INR")}/mo</strong> ×{" "}
+                        <strong>{form.recurring_months} months</strong> ={" "}
+                        <strong>{formatMoney(String(numericAmount * form.recurring_months), "INR")}</strong> total
+                        {formEndMonth ? ` · Ends ${formEndMonth}` : ""}. Counted automatically every month until complete.
+                      </span>
+                    ) : (
+                      <span>
+                        <strong>{formatMoney(String(numericAmount), "INR")}/mo</strong> · Repeats every month until you disable or delete it.
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             {editingTransaction && (
               <div style={{ gridColumn: "1 / -1" }}>
                 <ComboField
@@ -515,7 +662,7 @@ export function TransactionsPage() {
                 <FormField
                   id="transaction-counterparty"
                   label="Counterparty username (optional)"
-                  tooltip="Enter another DhanSetu username to require mutual in-app approval with comments before counting in totals."
+                  tooltip="Enter another Finubria username to require mutual in-app approval with comments before counting in totals."
                   placeholder="e.g. aarav_sharma"
                   value={form.counterparty_username ?? ""}
                   maxLength={150}
@@ -573,18 +720,75 @@ export function TransactionsPage() {
                 />
               )}
               <span className="password-guidance" style={{ marginTop: 2 }}>
-                Stored encrypted in DhanSetu (max 2.5 MB, JPEG/PNG/WebP) — safe across restarts and ready for future cloud storage.
+                Stored encrypted in Finubria (max 2.5 MB, JPEG/PNG/WebP) — safe across restarts and ready for future cloud storage.
               </span>
             </div>
           </FormPanel>
         </div>
       )}
 
+      {!loading && recurringActive.length > 0 && (
+        <section className="panel tx-commitments-panel" aria-label="Active monthly recurring commitments">
+          <div className="tx-commitments-head">
+            <div>
+              <h2>Active monthly commitments ({recurringActive.length})</h2>
+              <p>Automatically tracked every month in your Overview &amp; Cash Flow until completed.</p>
+            </div>
+            <div className="tx-commitments-kpis">
+              <div className="tx-commit-kpi">
+                <span>Monthly outflow</span>
+                <strong className="amount-danger">{formatMoney(String(recurringExpenseMonthly), recurringCurrency)}</strong>
+              </div>
+              {recurringRemainingTotal > 0 && (
+                <div className="tx-commit-kpi">
+                  <span>Remaining balance</span>
+                  <strong>{formatMoney(String(recurringRemainingTotal), recurringCurrency)}</strong>
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="tx-commitments-grid">
+            {recurringActive.map((item) => {
+              const p = item.recurring_progress!;
+              const pct = p.recurring_months
+                ? Math.min(100, Math.round((p.months_completed / p.recurring_months) * 100))
+                : 0;
+              return (
+                <article key={item.id} className="tx-commit-card">
+                  <div className="tx-commit-top">
+                    <strong>{item.description}</strong>
+                    <span className={item.kind === "income" ? "amount-safe" : "amount-danger"}>
+                      {formatMoney(item.amount, item.currency)}/mo
+                    </span>
+                  </div>
+                  {p.recurring_months ? (
+                    <>
+                      <div className="tx-commit-bar" aria-hidden="true">
+                        <span style={{ width: `${pct}%` }} />
+                      </div>
+                      <div className="tx-commit-meta">
+                        <span>{p.months_completed}/{p.recurring_months} mo paid ({p.months_remaining} left)</span>
+                        <span>Ends {p.recurring_end_date?.slice(0, 7)}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="tx-commit-meta">
+                      <span>Ongoing monthly · {p.months_completed} mo tracked</span>
+                      <span>Until disabled</span>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <section className="panel data-panel">
         <div className="panel-heading data-panel-heading">
           <div><h2>All transactions</h2><p>{visibleTransactions.length} of {transactions.length} recorded</p></div>
           <ExportButtons
-            filename="dhansetu-transactions"
+            filename="finubria-transactions"
             title="Transactions Ledger"
             columns={[
               { header: "Date", value: (t) => t.transaction_date },
@@ -593,6 +797,16 @@ export function TransactionsPage() {
               { header: "Category", value: (t) => t.category },
               { header: "Description", value: (t) => t.description },
               { header: "Frequency", value: (t) => t.frequency || "one_time" },
+              {
+                header: "Recurring Plan",
+                value: (t) => {
+                  const p = t.recurring_progress;
+                  if (!p?.is_recurring_monthly) return "-";
+                  return p.recurring_months
+                    ? `${p.months_completed}/${p.recurring_months} mo (${p.recurring_status})`
+                    : `Ongoing (${p.months_completed} mo)`;
+                },
+              },
               { header: "Amount", value: (t) => formatMoney(t.amount, t.currency) },
               { header: "Status", value: (t) => t.approval_status || "not_required" },
             ]}
@@ -806,6 +1020,15 @@ export function TransactionsPage() {
           </div>
         </div>
       )}
+      <Suspense fallback={null}>
+        {importOpen && (
+          <BulkImportModal
+            open={importOpen}
+            onClose={() => setImportOpen(false)}
+            onImported={() => void load()}
+          />
+        )}
+      </Suspense>
     </>
   );
 }

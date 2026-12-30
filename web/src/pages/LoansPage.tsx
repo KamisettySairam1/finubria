@@ -340,7 +340,7 @@ export function LoansPage() {
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <ExportButtons
-            filename="dhansetu-loans"
+            filename="finubria-loans"
             title="Loans & EMI Summary"
             columns={[
               { header: "Ref", value: (l) => l.reference },
@@ -840,7 +840,7 @@ export function LoansPage() {
         onClose={() => setNotifyLoan(null)}
         entityType="loan"
         entityId={notifyLoan?.id ?? ""}
-        defaultSubject={notifyLoan ? `DhanSetu Loan Reminder (${notifyLoan.reference})` : ""}
+        defaultSubject={notifyLoan ? `Finubria Loan Reminder (${notifyLoan.reference})` : ""}
         defaultMessage={
           notifyLoan
             ? `Hello ${notifyLoan.counterparty_name}, this is a gentle reminder regarding loan ${notifyLoan.reference} for ${formatMoney(notifyLoan.outstanding, notifyLoan.currency)} due on ${notifyLoan.due_date}.`

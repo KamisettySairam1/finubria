@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="1024" height="1024">
+  <defs>
+    <!-- Canopy Gradients -->
+    <linearGradient id="canopyLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+    <linearGradient id="canopyCenter" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="canopyRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+    <linearGradient id="canopyOuterL" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#6EE7B7"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="canopyOuterR" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#0D5C58"/>
+    </linearGradient>
+
+    <!-- Banknote & Accent Gradients -->
+    <linearGradient id="billBack" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="100%" stop-color="#0F203D"/>
+    </linearGradient>
+    <linearGradient id="billFront" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10B981"/>
+      <stop offset="60%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <linearGradient id="goldCoin" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047"/>
+      <stop offset="55%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="arcBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#1D4ED8"/>
+    </linearGradient>
+    <linearGradient id="arcGreen" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="arcGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FBBF24"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+    <linearGradient id="shaftGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0F766E"/>
+      <stop offset="100%" stop-color="#0F203D"/>
+    </linearGradient>
+
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#0F203D" flood-opacity="0.14"/>
+    </filter>
+    <filter id="billShadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="7" stdDeviation="7" flood-color="#044E3B" flood-opacity="0.22"/>
+    </filter>
+  </defs>
+
+  <!-- Umbrella Top Finial -->
+  <path d="M256 36 C263 36 268 41 268 48 L268 62 L244 62 L244 48 C244 41 249 36 256 36 Z" fill="#0F766E"/>
+
+  <!-- Subtle Shaft Connecting Umbrella to Process Flow (cleanly stops above top flow arc) -->
+  <rect x="249" y="182" width="14" height="32" rx="7" fill="url(#shaftGrad)" opacity="0.92"/>
+
+  <!-- Umbrella Canopy (5 harmonious scalloped segments, crisp symmetrical vector) -->
+  <g filter="url(#softShadow)">
+    <!-- Outer Left -->
+    <path d="M256 58 C154 60 72 128 60 205 C88 184 118 184 140 202 C152 134 198 76 256 58 Z" fill="url(#canopyOuterL)" stroke="#10B981" stroke-width="0.8"/>
+    <!-- Inner Left -->
+    <path d="M256 58 C198 76 152 134 140 202 C170 183 203 183 226 200 C230 132 241 78 256 58 Z" fill="url(#canopyLeft)" stroke="#059669" stroke-width="0.8"/>
+    <!-- Center (slightly taller visual spine) -->
+    <path d="M256 58 C241 78 230 132 226 200 C244 186 268 186 286 200 C282 132 271 78 256 58 Z" fill="url(#canopyCenter)" stroke="#059669" stroke-width="0.8"/>
+    <!-- Inner Right -->
+    <path d="M256 58 C271 78 282 132 286 200 C309 183 342 183 372 202 C360 134 314 76 256 58 Z" fill="url(#canopyRight)" stroke="#059669" stroke-width="0.8"/>
+    <!-- Outer Right -->
+    <path d="M256 58 C314 76 360 134 372 202 C394 184 424 184 452 205 C440 128 358 60 256 58 Z" fill="url(#canopyOuterR)" stroke="#0F766E" stroke-width="0.8"/>
+    <!-- Subtle specular top highlight arc -->
+    <path d="M120 135 C154 88 202 68 256 66 C284 67 312 74 338 89" fill="none" stroke="#A7F3D0" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+  </g>
+
+  <!-- ===== Circular Financial Process Flow Orbit (Center: 256, 342 · Radius: 118) ===== -->
+  <g fill="none" stroke-width="11" stroke-linecap="round">
+    <!-- Top-left -> Top-right Green Flow Arc (connects Analytics node -> Banking node) -->
+    <path d="M174 260 A118 118 0 0 1 322 244" stroke="url(#arcGreen)"/>
+    <!-- Right -> Bottom Blue Flow Arc (connects Banking node -> Shield node) -->
+    <path d="M370 315 A118 118 0 0 1 308 446" stroke="url(#arcBlue)"/>
+    <!-- Bottom-left -> Left Gold Flow Arc (connects Shield node -> Analytics node) -->
+    <path d="M214 450 A118 118 0 0 1 142 350" stroke="url(#arcGold)"/>
+  </g>
+
+  <!-- Crisp Flow Arrowheads (spaced evenly before each node) -->
+  <!-- End of Green Arc (pointing toward Banking node) -->
+  <path d="M312 227 L336 250 L306 258 Z" fill="#10B981" stroke="#10B981" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- End of Blue Arc (pointing toward Shield node) -->
+  <path d="M320 427 L294 451 L327 458 Z" fill="#1D4ED8" stroke="#1D4ED8" stroke-width="3.5" stroke-linejoin="round"/>
+  <!-- End of Gold Arc (pointing toward Analytics node) -->
+  <path d="M126 361 L142 330 L158 359 Z" fill="#F59E0B" stroke="#F59E0B" stroke-width="3.5" stroke-linejoin="round"/>
+
+  <!-- Subtle inner guide ring -->
+  <circle cx="256" cy="342" r="88" fill="none" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="6 8" opacity="0.55"/>
+
+  <!-- ===== Center Focal Point: Layered Currency Banknotes + Golden Coin Symbol ===== -->
+  <g filter="url(#billShadow)" transform="translate(0 6)">
+    <!-- Back Banknote (slightly tilted for depth & richness) -->
+    <g transform="rotate(8 256 336)">
+      <rect x="180" y="294" width="152" height="84" rx="14" fill="url(#billBack)"/>
+      <rect x="190" y="304" width="132" height="64" rx="8" fill="none" stroke="#5EEAD4" stroke-width="2.5" opacity="0.35"/>
+    </g>
+
+    <!-- Front Hero Banknote -->
+    <g transform="rotate(-6 256 336)">
+      <rect x="176" y="296" width="160" height="88" rx="14" fill="url(#billFront)"/>
+      <!-- Crisp inner banknote border frame -->
+      <rect x="188" y="308" width="136" height="64" rx="9" fill="none" stroke="#FFFFFF" stroke-width="3" opacity="0.88"/>
+      <!-- Corner dot accents -->
+      <circle cx="201" cy="321" r="4.5" fill="#A7F3D0"/>
+      <circle cx="311" cy="321" r="4.5" fill="#A7F3D0"/>
+      <circle cx="201" cy="359" r="4.5" fill="#A7F3D0"/>
+      <circle cx="311" cy="359" r="4.5" fill="#A7F3D0"/>
+      <!-- Center Golden Coin Seal inside Banknote -->
+      <circle cx="256" cy="340" r="24" fill="url(#goldCoin)"/>
+      <circle cx="256" cy="340" r="18" fill="none" stroke="#FEF9C3" stroke-width="2" opacity="0.8"/>
+      <!-- Crisp Minimal Rupee Symbol (₹) drawn purely as crisp vector strokes -->
+      <g stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="none">
+        <path d="M248 331 L264 331"/>
+        <path d="M248 337 L264 337"/>
+        <path d="M250 331 C258 331 260 336 257 341 C255 344 251 344 249 343 L260 353"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- ===== 3 Unified Minimal Flat-Vector Process Nodes on the Orbit ===== -->
+  <!-- Node 1 (Left — Analytics / Growth) -->
+  <g transform="translate(144 286)" filter="url(#softShadow)">
+    <circle cx="0" cy="0" r="26" fill="#0F203D" stroke="#FFFFFF" stroke-width="4.5"/>
+    <rect x="-11" y="2" width="5" height="9" rx="2" fill="#6EE7B7"/>
+    <rect x="-2.5" y="-4" width="5" height="15" rx="2" fill="#38BDF8"/>
+    <rect x="6" y="-10" width="5" height="21" rx="2" fill="#FDE047"/>
+  </g>
+
+  <!-- Node 2 (Right — Banking / Loans / Operations) -->
+  <g transform="translate(368 286)" filter="url(#softShadow)">
+    <circle cx="0" cy="0" r="26" fill="#0D9488" stroke="#FFFFFF" stroke-width="4.5"/>
+    <!-- Minimal bank icon -->
+    <path d="M-12 -3 L0 -12 L12 -3 Z" fill="#FFFFFF"/>
+    <rect x="-9" y="-1" width="3.5" height="10" rx="1" fill="#CCFBF1"/>
+    <rect x="-1.75" y="-1" width="3.5" height="10" rx="1" fill="#CCFBF1"/>
+    <rect x="5.5" y="-1" width="3.5" height="10" rx="1" fill="#CCFBF1"/>
+    <rect x="-12" y="9" width="24" height="3.2" rx="1.6" fill="#FFFFFF"/>
+  </g>
+
+  <!-- Node 3 (Bottom — Wealth / Protection / Analysis Shield Check) -->
+  <g transform="translate(256 460)" filter="url(#softShadow)">
+    <circle cx="0" cy="0" r="26" fill="url(#goldCoin)" stroke="#FFFFFF" stroke-width="4.5"/>
+    <!-- Clean shield + checkmark -->
+    <path d="M0 -11 L10 -7 L10 0 C10 6.5 5.5 11.2 0 13 C-5.5 11.2 -10 6.5 -10 0 L-10 -7 Z" fill="#FFFFFF"/>
+    <path d="M-4.2 0.2 L-1.2 3.2 L4.8 -2.8" fill="none" stroke="#D97706" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

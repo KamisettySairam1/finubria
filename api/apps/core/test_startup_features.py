@@ -187,7 +187,7 @@ class StartupFeaturesTests(APITestCase):
             reverse("communications:send-whatsapp"),
             {
                 "phone_number": "+919876543210",
-                "message": "Hello from DhanSetu",
+                "message": "Hello from Finubria",
                 "entity_type": "reminder",
             },
             format="json",

@@ -42,7 +42,7 @@ export function downloadCsv<T>(
 }
 
 /**
- * Opens a clean, print-ready DhanSetu report styled for instant "Save as PDF".
+ * Opens a clean, print-ready Finubria report styled for instant "Save as PDF".
  * Supports Unicode symbols (₹, €, £) crisply with zero heavy third-party PDF bundle.
  */
 export function downloadPdf<T>(
@@ -74,7 +74,7 @@ export function downloadPdf<T>(
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>${escapeHtml(title)} — DhanSetu</title>
+  <title>${escapeHtml(title)} — Finubria</title>
   <style>
     body { font-family: "Segoe UI", Arial, sans-serif; color: #1e293b; margin: 28px; }
     .hdr { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f203d; padding-bottom: 12px; margin-bottom: 16px; }
@@ -92,7 +92,7 @@ export function downloadPdf<T>(
 <body>
   <div class="hdr">
     <div>
-      <div class="brand">DhanSetu · Financial Statement</div>
+      <div class="brand">Finubria · Financial Statement</div>
       <h1>${escapeHtml(title)}</h1>
       ${subtitle ? `<p class="sub">${escapeHtml(subtitle)}</p>` : ""}
     </div>
@@ -105,7 +105,7 @@ export function downloadPdf<T>(
     <tbody>${trHtml}</tbody>
   </table>
   <div class="ftr">
-    <span>DhanSetu · Your money. Your trust. Your control.</span>
+    <span>Finubria · Your money. Your trust. Your control.</span>
     <span>Yukti Genesis · dhansetu.amplify.app</span>
   </div>
   <script>

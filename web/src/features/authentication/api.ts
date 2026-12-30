@@ -25,6 +25,9 @@ export type AuthenticatedUser = {
   avatar_url?: string;
   preferred_currency?: string;
   preferred_timezone?: string;
+  preferred_language?: string;
+  accepted_terms_version?: string;
+  accepted_terms_at?: string | null;
   email_verified?: boolean;
   account_recovered?: boolean;
   recovered_message?: string;
@@ -77,6 +80,7 @@ export type ActiveSessionsResponse = {
 export type RegistrationDetails = Credentials & {
   email: string;
   email_otp?: string;
+  accepted_terms?: boolean;
 };
 
 export type UserProfile = {
@@ -104,6 +108,9 @@ export type UserProfile = {
   avatar_url?: string;
   preferred_currency?: string;
   preferred_timezone?: string;
+  preferred_language?: string;
+  accepted_terms_version?: string;
+  accepted_terms_at?: string | null;
   email_verified?: boolean;
   profile_completion?: ProfileCompletion;
 };

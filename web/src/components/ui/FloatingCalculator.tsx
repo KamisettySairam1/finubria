@@ -329,6 +329,12 @@ export function FloatingCalculator() {
   }, [liveValue, expr]);
 
   useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener("dhansetu:open-calculator", onOpen);
+    return () => window.removeEventListener("dhansetu:open-calculator", onOpen);
+  }, []);
+
+  useEffect(() => {
     if (!open || tab !== "calc") return;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;

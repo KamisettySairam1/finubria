@@ -85,7 +85,7 @@ export function FloatingAiAssistant() {
   const { csrfToken } = useSession();
   const { getMeta } = useFeatureConfig();
   const aiMeta = getMeta("ai_assistant");
-  const aiName = String(aiMeta.display_name || "DhanSetu AI");
+  const aiName = String(aiMeta.display_name || "Finubria AI");
   const aiFabLabel = String(aiMeta.fab_label || "AI Monitor");
   const aiSubtitle = String(aiMeta.subtitle || "Live financial engine + investment monitor");
   const [open, setOpen] = useState(false);
@@ -104,6 +104,12 @@ export function FloatingAiAssistant() {
 
   const closeAi = useCallback(() => setOpen(false), []);
   useModalScrollLock(open, closeAi);
+
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener("dhansetu:open-ai", onOpen);
+    return () => window.removeEventListener("dhansetu:open-ai", onOpen);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -205,7 +211,7 @@ export function FloatingAiAssistant() {
       setError(
         answerError instanceof Error
           ? answerError.message
-          : "Could not reach DhanSetu AI.",
+          : "Could not reach Finubria AI.",
       );
       return;
     }
@@ -441,7 +447,7 @@ export function FloatingAiAssistant() {
                       onChange={(event) => setQuestion(event.target.value)}
                       maxLength={1000}
                       disabled={sending}
-                      aria-label="Ask DhanSetu AI"
+                      aria-label="Ask Finubria AI"
                     />
                     <button className="primary-button" type="submit" disabled={sending || !question.trim()}>
                       {sending ? "…" : "Send"}

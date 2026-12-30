@@ -1,15 +1,44 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import SvgIcon from "@mui/material/SvgIcon";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
 import { useSession } from "../../app/SessionContext";
 import { useTheme } from "../../app/ThemeContext";
+import { LANGUAGE_OPTIONS, useI18n } from "../../i18n/I18nContext";
 import { useModalScrollLock } from "../ui/useModalScrollLock";
-import { LifestyleSimulatorModal } from "../ui/LifestyleSimulatorModal";
 import { AppTooltip } from "../ui/Tooltip";
 import { useReport } from "../../features/complaints/ReportModal";
 import { NotificationsMenu } from "../../features/notifications/NotificationsMenu";
+import { fetchMySubscription } from "../../features/subscriptions/api";
+import type { PlatformModalRequest } from "../../features/platform/GlobalSearchModal";
+import { MobileBottomNav } from "./MobileBottomNav";
+import { MobileMoreSheet } from "./MobileMoreSheet";
+
+// Lazy-load heavy popups so initial shell bundle stays lightweight
+const LifestyleSimulatorModal = lazy(() =>
+  import("../ui/LifestyleSimulatorModal").then((m) => ({ default: m.LifestyleSimulatorModal })),
+);
+const ReleaseNotesModal = lazy(() =>
+  import("../../features/platform/ReleaseNotesModal").then((m) => ({ default: m.ReleaseNotesModal })),
+);
+const ContentInfoModal = lazy(() =>
+  import("../../features/platform/ContentInfoModal").then((m) => ({ default: m.ContentInfoModal })),
+);
+const FaqModal = lazy(() =>
+  import("../../features/platform/FaqModal").then((m) => ({ default: m.FaqModal })),
+);
+const GlobalSearchModal = lazy(() =>
+  import("../../features/platform/GlobalSearchModal").then((m) => ({ default: m.GlobalSearchModal })),
+);
+const QuickAddModal = lazy(() =>
+  import("../ui/QuickAddModal").then((m) => ({ default: m.QuickAddModal })),
+);
+const BulkImportModal = lazy(() =>
+  import("../../features/transactions/BulkImportModal").then((m) => ({ default: m.BulkImportModal })),
+);
+const SubscriptionsModal = lazy(() =>
+  import("../../features/subscriptions/SubscriptionsModal").then((m) => ({ default: m.SubscriptionsModal })),
+);
 
 type NavEntry = {
   key: string;
@@ -48,26 +77,93 @@ export function HeaderNav() {
   const { user, logout } = useSession();
   const { features, isEnabled, getMeta, getLabel } = useFeatureConfig();
   const { theme, toggleTheme } = useTheme();
+  const { language, setLanguage, t } = useI18n();
   const { openReport } = useReport();
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [lifestyleOpen, setLifestyleOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [releaseOpen, setReleaseOpen] = useState(false);
+  const [releaseHighlight, setReleaseHighlight] = useState<string | undefined>();
+  const [infoModalKey, setInfoModalKey] = useState<"about" | "terms" | null>(null);
+  const [faqOpen, setFaqOpen] = useState(false);
+  const [faqHighlight, setFaqHighlight] = useState<string | undefined>();
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [planName, setPlanName] = useState("Plus");
   const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    const loadPlan = () => {
+      void fetchMySubscription().then(
+        (res) => {
+          if (active && res?.plan?.name) setPlanName(res.plan.name);
+        },
+        () => {
+          // keep fallback label on transient error
+        },
+      );
+    };
+    loadPlan();
+    window.addEventListener("dhansetu:sync-tick", loadPlan);
+    return () => {
+      active = false;
+      window.removeEventListener("dhansetu:sync-tick", loadPlan);
+    };
+  }, [user]);
 
   const closeMobile = useCallback(() => setMobileOpen(false), []);
   useModalScrollLock(mobileOpen, closeMobile);
 
+  const handleOpenPlatformModal = useCallback((req: PlatformModalRequest) => {
+    setOpenMenu(null);
+    setMobileOpen(false);
+    if (req.type === "release_notes") {
+      setReleaseHighlight(req.highlight);
+      setReleaseOpen(true);
+    } else if (req.type === "about") {
+      setInfoModalKey("about");
+    } else if (req.type === "terms") {
+      setInfoModalKey("terms");
+    } else if (req.type === "faqs") {
+      setFaqHighlight(req.highlight);
+      setFaqOpen(true);
+    } else if (req.type === "lifestyle") {
+      setLifestyleOpen(true);
+    } else if (req.type === "plans") {
+      setPlansOpen(true);
+    }
+  }, []);
+
+  // Ctrl+K / Cmd+K opens Global Search; Alt+N opens Universal Quick Add
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setOpenMenu(null);
+        setSearchOpen((curr) => !curr);
+      } else if (event.altKey && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        setOpenMenu(null);
+        setQuickAddOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const brandMeta = getMeta("brand");
-  const brandName = String(brandMeta.display_name || "DhanSetu");
-  const brandMark = String(brandMeta.mark || brandName.slice(0, 1).toUpperCase() || "D");
+  const brandName = String(brandMeta.display_name || "Finubria");
   const overviewMeta = getMeta("overview");
   const overviewLabel = getLabel("overview", "Overview");
   const overviewRoute = String(overviewMeta.route || "/overview");
   const overviewIcon = String(overviewMeta.icon || "⌂");
   const settingsMeta = getMeta("settings");
-  const complaintsMeta = getMeta("complaints");
   const complaintsEnabled = isEnabled("complaints");
   const notificationsEnabled = isEnabled("notifications");
 
@@ -147,7 +243,7 @@ export function HeaderNav() {
         </button>
 
         <NavLink className="fuse-brand" to={overviewRoute} aria-label={`${brandName} home`}>
-          <span className="brand-mark">{brandMark}</span>
+          <img className="brand-mark brand-logo-img" src="/finubria-logo.svg" alt="" width={32} height={32} />
           <span>{brandName}</span>
         </NavLink>
 
@@ -203,7 +299,39 @@ export function HeaderNav() {
       </div>
 
       <div className="fuse-header-right">
-        <AppTooltip content="Lifestyle Spend Check" delayMs={600}>
+        <AppTooltip content="Quick Add (Alt+N)" delayMs={450}>
+          <button
+            className="header-quick-add-btn"
+            type="button"
+            aria-label="Quick Add transaction, loan, asset, or reminder"
+            onClick={() => {
+              setOpenMenu(null);
+              setQuickAddOpen(true);
+            }}
+          >
+            <span aria-hidden="true">+</span>
+            <span className="header-quick-add-label">Add</span>
+          </button>
+        </AppTooltip>
+
+        <AppTooltip content={`${t("nav.search", "Search")} (Ctrl+K)`} delayMs={450}>
+          <button
+            className="header-icon-btn header-search-btn"
+            type="button"
+            aria-label={t("search.title", "Global Search")}
+            onClick={() => {
+              setOpenMenu(null);
+              setSearchOpen(true);
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+          </button>
+        </AppTooltip>
+
+        <AppTooltip content={t("nav.lifestyleCheck", "Lifestyle Spend Check")} delayMs={600}>
           <button
             className="header-icon-btn header-lifestyle-btn"
             type="button"
@@ -225,7 +353,7 @@ export function HeaderNav() {
         {notificationsEnabled && <NotificationsMenu />}
 
         <button
-          className="header-icon-btn"
+          className="header-icon-btn header-theme-btn"
           type="button"
           aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
           title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
@@ -261,67 +389,159 @@ export function HeaderNav() {
           </button>
 
           {openMenu === "profile" && (
-            <div className="fuse-dropdown right" role="menu">
-              <div style={{ padding: "8px 10px", borderBottom: "1px solid #e8eef6", marginBottom: 4 }}>
-                <strong style={{ display: "block", fontSize: 12.5 }}>{user?.display_name}</strong>
-                <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
-                  {user?.display_id && <span className="display-id-pill">{user.display_id}</span>}
-                  {user?.profile_completion && (
-                    <span className="approval-meta">
-                      Profile {user.profile_completion.percentage}%
-                    </span>
+            <div className="fuse-dropdown right profile-popover" role="menu">
+              <div className="profile-pop-head">
+                <span className="profile-pop-avatar" aria-hidden="true">
+                  {user?.avatar_url ? (
+                    <img src={user.avatar_url} alt="" />
+                  ) : (
+                    (user?.display_name ?? "U").slice(0, 1).toUpperCase()
                   )}
+                </span>
+                <div className="profile-pop-id">
+                  <strong>{user?.display_name}</strong>
+                  <div className="profile-pop-badges">
+                    {user?.display_id && <span className="display-id-pill">{user.display_id}</span>}
+                    {user?.profile_completion && (
+                      <span className="approval-meta">
+                        Profile {user.profile_completion.percentage}%
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
-              <NavLink className="fuse-dropdown-item" to={String(settingsMeta.route || "/settings")} role="menuitem">
-                <span className="fuse-dropdown-icon" aria-hidden="true">{String(settingsMeta.icon || "⚙")}</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>{getLabel("settings", "Account & KYC Verification")}</strong>
-                  <span>{String(settingsMeta.description || "Profile, Aadhaar, PAN & active devices")}</span>
-                </span>
-              </NavLink>
-              {complaintsEnabled && (
+
+              <div className="profile-pop-group">
+                <NavLink className="fuse-dropdown-item" to={String(settingsMeta.route || "/settings")} role="menuitem">
+                  <span className="fuse-dropdown-icon" aria-hidden="true">{String(settingsMeta.icon || "⚙")}</span>
+                  <span className="fuse-dropdown-copy">
+                    <strong>{t("profile.accountSettings", getLabel("settings", "Account & KYC Settings"))}</strong>
+                    <span>{t("profile.accountSettingsDesc", "Profile, security & active devices")}</span>
+                  </span>
+                </NavLink>
                 <button
                   className="fuse-dropdown-item"
                   type="button"
                   role="menuitem"
-                  onClick={() => {
-                    setOpenMenu(null);
-                    openReport({ targetType: "header" });
-                  }}
+                  onClick={() => handleOpenPlatformModal({ type: "plans" })}
                 >
-                  <span className="fuse-dropdown-icon" aria-hidden="true">{String(complaintsMeta.icon || "⚑")}</span>
+                  <span className="fuse-dropdown-icon" aria-hidden="true">💎</span>
                   <span className="fuse-dropdown-copy">
-                    <strong>{getLabel("complaints", "File a Report / Complaint")}</strong>
-                    <span>{String(complaintsMeta.description || "Flag fraud, disputes, or bugs")}</span>
+                    <strong>
+                      Subscription &amp; Plans <span className="menu-plan-pill">{planName}</span>
+                    </strong>
+                    <span>Free, Plus &amp; Pro limits</span>
                   </span>
                 </button>
-              )}
-              <a
-                className="fuse-dropdown-item"
-                href={FEEDBACK_FORM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                role="menuitem"
-                onClick={() => setOpenMenu(null)}
-              >
-                <span className="fuse-dropdown-icon" aria-hidden="true">💬</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>Share Beta Feedback</strong>
-                  <span>Help us improve DhanSetu (anonymous)</span>
-                </span>
-              </a>
+                <NavLink
+                  className="fuse-dropdown-item"
+                  to="/blogs"
+                  role="menuitem"
+                  onClick={() => setOpenMenu(null)}
+                >
+                  <span className="fuse-dropdown-icon" aria-hidden="true">📰</span>
+                  <span className="fuse-dropdown-copy">
+                    <strong>
+                      Finance Pulse Blogs <span className="menu-plan-pill is-pro">Pro</span>
+                    </strong>
+                    <span>Inflation, GST, tax &amp; RBI alerts</span>
+                  </span>
+                </NavLink>
+              </div>
+
+              <div className="profile-pop-tiles" aria-label="App info and help">
+                <button
+                  className="profile-tile-btn"
+                  type="button"
+                  role="menuitem"
+                  title={t("profile.releaseNotes", "Release Notes")}
+                  onClick={() => handleOpenPlatformModal({ type: "release_notes" })}
+                >
+                  <span aria-hidden="true">🚀</span>
+                  <span>{t("profile.tileUpdates", "Updates")}</span>
+                </button>
+                <button
+                  className="profile-tile-btn"
+                  type="button"
+                  role="menuitem"
+                  title={t("profile.faqs", "FAQs & Help")}
+                  onClick={() => handleOpenPlatformModal({ type: "faqs" })}
+                >
+                  <span aria-hidden="true">❓</span>
+                  <span>{t("profile.tileFaqs", "FAQs")}</span>
+                </button>
+                <button
+                  className="profile-tile-btn"
+                  type="button"
+                  role="menuitem"
+                  title={t("profile.about", "About Finubria")}
+                  onClick={() => handleOpenPlatformModal({ type: "about" })}
+                >
+                  <span aria-hidden="true">ℹ</span>
+                  <span>{t("profile.tileAbout", "About")}</span>
+                </button>
+                <button
+                  className="profile-tile-btn"
+                  type="button"
+                  role="menuitem"
+                  title={t("profile.terms", "Terms & Conditions")}
+                  onClick={() => handleOpenPlatformModal({ type: "terms" })}
+                >
+                  <span aria-hidden="true">📜</span>
+                  <span>{t("profile.tileTerms", "Terms")}</span>
+                </button>
+              </div>
+
+              <div className="profile-lang-row" role="group" aria-label={t("profile.language", "Language")}>
+                <span className="profile-lang-label">🌐 {t("profile.language", "Language")}</span>
+                <div className="profile-lang-pills">
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.code}
+                      type="button"
+                      className={`profile-lang-pill${language === opt.code ? " is-active" : ""}`}
+                      onClick={() => setLanguage(opt.code)}
+                      title={opt.label}
+                    >
+                      {opt.code.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="profile-pop-foot-row">
+                <a
+                  className="profile-foot-chip"
+                  href={FEEDBACK_FORM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  role="menuitem"
+                  onClick={() => setOpenMenu(null)}
+                >
+                  <span aria-hidden="true">💬</span> Feedback
+                </a>
+                {complaintsEnabled && (
+                  <button
+                    className="profile-foot-chip"
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOpenMenu(null);
+                      openReport({ targetType: "header" });
+                    }}
+                  >
+                    <span aria-hidden="true">⚑</span> Report
+                  </button>
+                )}
+              </div>
+
               <button
-                className="fuse-dropdown-item"
+                className="profile-signout-btn"
                 type="button"
                 role="menuitem"
                 onClick={() => void handleSignOut()}
               >
-                <span className="fuse-dropdown-icon" aria-hidden="true">↪</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>Sign out</strong>
-                  <span>End this device session safely</span>
-                </span>
+                <span aria-hidden="true">↪</span> {t("profile.signOut", "Sign out")}
               </button>
             </div>
           )}
@@ -329,97 +549,82 @@ export function HeaderNav() {
       </div>
     </header>
 
-      {mobileOpen &&
-        createPortal(
-          <>
-            <div
-              className="fuse-mobile-backdrop"
-              aria-hidden="true"
-              onClick={closeMobile}
-            />
-            <nav className="fuse-mobile-menu" aria-label="Mobile navigation">
-              <div className="fuse-mobile-header">
-                <NavLink className="fuse-brand" to={overviewRoute} onClick={closeMobile}>
-                  <span className="brand-mark">{brandMark}</span>
-                  <span>{brandName}</span>
-                </NavLink>
-                <button
-                  className="icon-close-button fuse-mobile-close"
-                  type="button"
-                  aria-label="Close navigation menu"
-                  onClick={closeMobile}
-                >
-                  ×
-                </button>
-              </div>
-              {isEnabled("overview") && (
-                <NavLink
-                  className={({ isActive }) => `fuse-dropdown-item${isActive ? " active" : ""}`}
-                  to={overviewRoute}
-                  end
-                  onClick={closeMobile}
-                >
-                  <span className="fuse-dropdown-icon" aria-hidden="true">{overviewIcon}</span>
-                  <span className="fuse-dropdown-copy">
-                    <strong>{overviewLabel}</strong>
-                    <span>{String(overviewMeta.description || "Dashboard summary")}</span>
-                  </span>
-                </NavLink>
-              )}
-              <button
-                className="fuse-dropdown-item"
-                type="button"
-                onClick={() => {
-                  closeMobile();
-                  setLifestyleOpen(true);
-                }}
-              >
-                <span className="fuse-dropdown-icon" aria-hidden="true">₹</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>Lifestyle Spend Check</strong>
-                  <span>Test if a spend is safe before you buy</span>
-                </span>
-              </button>
-              {moduleGroups.map((group) => (
-                <div key={group.id} style={{ display: "grid", gap: 4 }}>
-                  <div className="nav-caption fuse-mobile-group-title">
-                    <span aria-hidden="true">{group.icon}</span>
-                    <span>{group.label}</span>
-                  </div>
-                  {group.items.map((item) => (
-                    <NavLink
-                      className={({ isActive }) => `fuse-dropdown-item${isActive ? " active" : ""}`}
-                      key={item.to}
-                      to={item.to}
-                      onClick={closeMobile}
-                    >
-                      <span className="fuse-dropdown-icon" aria-hidden="true">{item.icon}</span>
-                      <span className="fuse-dropdown-copy">
-                        <strong>{item.label}</strong>
-                        <span>{item.description}</span>
-                      </span>
-                    </NavLink>
-                  ))}
-                </div>
-              ))}
-              <a
-                className="fuse-dropdown-item"
-                href={FEEDBACK_FORM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={closeMobile}
-              >
-                <span className="fuse-dropdown-icon" aria-hidden="true">💬</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>Share Beta Feedback</strong>
-                  <span>Help us improve DhanSetu</span>
-                </span>
-              </a>
-            </nav>
-          </>,
-          document.body,
+      <MobileBottomNav
+        moreOpen={mobileOpen}
+        onToggleMore={() => setMobileOpen((curr) => !curr)}
+        onOpenQuickAdd={() => {
+          setOpenMenu(null);
+          setMobileOpen(false);
+          setQuickAddOpen(true);
+        }}
+      />
+
+      <MobileMoreSheet
+        open={mobileOpen}
+        onClose={closeMobile}
+        moduleGroups={moduleGroups}
+        planName={planName}
+        settingsRoute={String(settingsMeta.route || "/settings")}
+        complaintsEnabled={complaintsEnabled}
+        aiEnabled={isEnabled("ai_assistant")}
+        feedbackUrl={FEEDBACK_FORM_URL}
+        onOpenModal={handleOpenPlatformModal}
+        onOpenBulkImport={() => setBulkImportOpen(true)}
+        onOpenReport={() => openReport({ targetType: "header" })}
+        onSignOut={() => void handleSignOut()}
+      />
+      <Suspense fallback={null}>
+        {lifestyleOpen && (
+          <LifestyleSimulatorModal open={lifestyleOpen} onClose={() => setLifestyleOpen(false)} />
         )}
-      <LifestyleSimulatorModal open={lifestyleOpen} onClose={() => setLifestyleOpen(false)} />
+        {searchOpen && (
+          <GlobalSearchModal
+            open={searchOpen}
+            onClose={() => setSearchOpen(false)}
+            onOpenModal={handleOpenPlatformModal}
+          />
+        )}
+        {releaseOpen && (
+          <ReleaseNotesModal
+            open={releaseOpen}
+            onClose={() => setReleaseOpen(false)}
+            highlightVersion={releaseHighlight}
+          />
+        )}
+        {infoModalKey !== null && (
+          <ContentInfoModal
+            open={infoModalKey !== null}
+            sectionKey={infoModalKey}
+            onClose={() => setInfoModalKey(null)}
+          />
+        )}
+        {faqOpen && (
+          <FaqModal
+            open={faqOpen}
+            onClose={() => setFaqOpen(false)}
+            highlightSlug={faqHighlight}
+          />
+        )}
+        {quickAddOpen && (
+          <QuickAddModal
+            open={quickAddOpen}
+            onClose={() => setQuickAddOpen(false)}
+            onOpenBulkImport={() => setBulkImportOpen(true)}
+          />
+        )}
+        {bulkImportOpen && (
+          <BulkImportModal
+            open={bulkImportOpen}
+            onClose={() => setBulkImportOpen(false)}
+          />
+        )}
+        {plansOpen && (
+          <SubscriptionsModal
+            open={plansOpen}
+            onClose={() => setPlansOpen(false)}
+          />
+        )}
+      </Suspense>
     </>
   );
 }

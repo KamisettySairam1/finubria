@@ -48,16 +48,16 @@ def send_due_reminder_emails() -> dict:
         is_overdue = reminder.due_at < now
         timing_label = "Overdue" if is_overdue else "Due in ~1 day"
         due_display = reminder.due_at.strftime("%Y-%m-%d %H:%M UTC")
-        subject = f"DhanSetu Reminder ({timing_label}): {reminder.title}"
+        subject = f"Finubria Reminder ({timing_label}): {reminder.title}"
         body = (
             f"Hello {reminder.recipient_name or reminder.user.get_full_name() or reminder.user.username},\n\n"
-            f"This is an automated DhanSetu reminder ({timing_label}):\n"
+            f"This is an automated Finubria reminder ({timing_label}):\n"
             f"• Item: {reminder.title}\n"
             f"• Due: {due_display}\n"
             + (f"• Notes: {reminder.notes}\n" if reminder.notes else "")
             + "\nHas this payment been completed?\n"
-            "Open DhanSetu → Reminders to confirm your payment and mark it done.\n\n"
-            "— DhanSetu · Your money. Your trust. Your control."
+            "Open Finubria → Reminders to confirm your payment and mark it done.\n\n"
+            "— Finubria · Your money. Your trust. Your control."
         )
 
         # Always create an in-app notification for the owner

@@ -51,7 +51,7 @@ def send_app_email(
         api_key = getattr(settings, "BREVO_API_KEY", "").strip()
         payload = json.dumps(
             {
-                "sender": {"email": sender, "name": "DhanSetu"},
+                "sender": {"email": sender, "name": "Finubria"},
                 "to": [{"email": recipient}],
                 "subject": subject,
                 "textContent": body,
