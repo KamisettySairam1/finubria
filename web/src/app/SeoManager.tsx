@@ -8,7 +8,7 @@ type RouteSeo = {
   canonicalPath: string;
 };
 
-const SITE_URL = "https://dhansetu.amplify.app";
+const SITE_URL = "https://finubria.amplify.app";
 
 const DEFAULT_SEO: RouteSeo = {
   title: "Finubria | Personal Finance, Smart Loans & Recovery",

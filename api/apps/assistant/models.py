@@ -13,7 +13,7 @@ class AssistantMessage(models.Model):
     )
     prompt_encrypted = models.TextField(editable=False)
     reply_encrypted = models.TextField(editable=False)
-    engine = models.CharField(max_length=32, default="dhansetu_live")
+    engine = models.CharField(max_length=32, default="local_live")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

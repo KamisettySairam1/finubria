@@ -356,13 +356,17 @@ body[data-theme="dark"] .brand-mark.brand-logo-img {
   background: #fff5f5;
 }
 
-/* Notification Dropdown */
-.notif-dropdown {
-  width: min(calc(100vw - 24px), 355px);
-  max-height: 440px;
+/* Notification Dropdown (matches Profile Popover card sizing & polish) */
+.fuse-dropdown.right.notif-dropdown {
+  width: min(352px, calc(100vw - 24px));
+  min-width: 310px;
+  max-height: 460px;
   display: flex;
   flex-direction: column;
   padding: 0;
+  gap: 0;
+  border-radius: 14px;
+  box-shadow: 0 18px 44px rgba(15, 32, 61, 0.2);
   overflow: hidden;
 }
 
@@ -370,29 +374,36 @@ body[data-theme="dark"] .brand-mark.brand-logo-img {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 11px 14px;
-  border-bottom: 1px solid #e8eef6;
+  gap: 10px;
+  padding: 13px 15px;
+  background: linear-gradient(180deg, #f6f9ff 0%, #ffffff 100%);
+  border-bottom: 1px solid #e6edf6;
 }
 
 .notif-header strong {
-  font-size: 12.5px;
+  font-size: 13px;
+  color: #0f203d;
 }
 
 .notif-list {
   overflow-y: auto;
-  max-height: 360px;
+  max-height: 380px;
+  overscroll-behavior: contain;
 }
 
 .notif-item {
   display: grid;
-  gap: 3px;
+  gap: 4px;
   width: 100%;
-  padding: 10px 14px;
+  padding: 11px 15px;
   text-align: left;
   background: transparent;
   border: 0;
   border-bottom: 1px solid #f0f4fa;
   color: inherit;
+  cursor: pointer;
+  white-space: normal;
+  transition: background-color 0.14s ease;
 }
 
 .notif-item.unread {
@@ -531,13 +542,14 @@ body[data-theme="dark"] .brand-mark.brand-logo-img {
   .fuse-dropdown.right {
     max-width: calc(100vw - 20px);
   }
-  .notif-dropdown {
+  .fuse-dropdown.right.notif-dropdown {
     position: fixed;
     top: 56px;
     right: 10px;
     left: 10px;
     width: auto;
-    max-height: 70dvh;
+    min-width: 0;
+    max-height: 72dvh;
   }
   .kyc-grid {
     grid-template-columns: 1fr;
@@ -594,7 +606,11 @@ body[data-theme="dark"] .display-id-pill {
   background: #25354e;
   color: #b5cdf5;
 }
-body[data-theme="dark"] .notif-header,
+body[data-theme="dark"] .notif-header {
+  background: linear-gradient(180deg, #1b2a42 0%, #162235 100%);
+  border-color: #2c3a4f;
+}
+body[data-theme="dark"] .notif-header strong { color: #f1f5f9; }
 body[data-theme="dark"] .notif-item { border-color: #2c3a4f; }
 body[data-theme="dark"] .notif-item:hover { background: #22324c; }
 body[data-theme="dark"] .notif-item.unread { background: #203048; }

@@ -86,6 +86,6 @@ class AssistantAskView(APIView):
             user=request.user,
             prompt_encrypted=encrypt_text(question),
             reply_encrypted=encrypt_text(reply),
-            engine=(engine or "dhansetu_live")[:32],
+            engine=(engine or "local_live")[:32],
         )
         return Response(AssistantMessageSerializer(record).data, status=status.HTTP_201_CREATED)

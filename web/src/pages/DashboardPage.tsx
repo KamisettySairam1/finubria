@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from
 import { Link } from "react-router-dom";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
+import { useI18n } from "../i18n/I18nContext";
 import { DataTable } from "../components/ui/DataTable";
 import { ExportButtons } from "../components/ui/ExportButtons";
 import { BarChart } from "../components/ui/BarChart";
@@ -106,6 +107,7 @@ export function DashboardPage() {
   const { csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
   const { getMeta } = useFeatureConfig();
+  const { t } = useI18n();
   const meta = getMeta("overview");
 
   const [period, setPeriod] = useState<SummaryPeriod>("month");
@@ -191,9 +193,9 @@ export function DashboardPage() {
       );
     };
 
-    window.addEventListener("dhansetu:sync-tick", onSync);
+    window.addEventListener("app:sync-tick", onSync);
     return () => {
-      window.removeEventListener("dhansetu:sync-tick", onSync);
+      window.removeEventListener("app:sync-tick", onSync);
     };
   }, [period]);
 
@@ -269,12 +271,12 @@ export function DashboardPage() {
   const rateHealth = savingsRateHealth(savingsRateNum, totalIncomeNum > 0);
   const spendHealth: HealthMeta =
     expensesNum === 0
-      ? { tone: "safe", label: "Low" }
+      ? { tone: "safe", label: t("overview.low", "Low") }
       : totalIncomeNum > 0 && expensesNum > totalIncomeNum
-        ? { tone: "danger", label: "Over" }
+        ? { tone: "danger", label: t("overview.over", "Over") }
         : totalIncomeNum > 0 && expensesNum >= totalIncomeNum * 0.8
-          ? { tone: "warning", label: "Near cap" }
-          : { tone: "neutral", label: "Tracked" };
+          ? { tone: "warning", label: t("overview.nearCap", "Near cap") }
+          : { tone: "neutral", label: t("overview.tracked", "Tracked") };
 
   const chartPoints: ChartPoint[] = (summary?.monthly_cash_flow ?? []).map((month) => ({
     label: month.month,
@@ -289,7 +291,7 @@ export function DashboardPage() {
       {/* 1. Compact Header Row + Period Switcher (minimal text, max room for numbers) */}
       <section className="overview-header ov-top-bar">
         <div className="ov-title-row">
-          <h1>{String(meta.display_name || "Overview")}</h1>
+          <h1>{t("nav.overview", String(meta.display_name || "Overview"))}</h1>
           <span className="ov-period-pill">{periodLabel}</span>
         </div>
 
@@ -301,7 +303,7 @@ export function DashboardPage() {
               aria-pressed={period === "month"}
               onClick={() => setPeriod("month")}
             >
-              Monthly
+              {t("overview.monthly", "Monthly")}
             </button>
             <button
               type="button"
@@ -309,7 +311,7 @@ export function DashboardPage() {
               aria-pressed={period === "year"}
               onClick={() => setPeriod("year")}
             >
-              Yearly
+              {t("overview.yearly", "Yearly")}
             </button>
           </div>
           <div className="overview-actions">
@@ -318,15 +320,15 @@ export function DashboardPage() {
               type="button"
               onClick={() => setExtraIncomeOpen(true)}
             >
-              <span aria-hidden="true">+</span> Extra income
+              <span aria-hidden="true">+</span> {t("overview.extraIncome", "Extra income")}
             </button>
-            <Link className="secondary-button" to="/reports">Reports</Link>
+            <Link className="secondary-button" to="/reports">{t("overview.reports", "Reports")}</Link>
             <button
               className="primary-button ov-primary-add-btn"
               type="button"
               onClick={() => setQuickAddOpen(true)}
             >
-              <span aria-hidden="true">+</span> Add
+              <span aria-hidden="true">+</span> {t("nav.add", "Add")}
             </button>
           </div>
         </div>
@@ -388,37 +390,35 @@ export function DashboardPage() {
           <section className="overview-section ov-kpi-section" aria-label={isYear ? "Yearly cash flow" : "Monthly cash flow"}>
             <div className="ov-kpi-grid">
               <KpiCard
-                label={isYear ? "Regular income (YTD)" : "Monthly regular pay"}
+                label={isYear ? t("overview.yearlyRegularPay", "Regular income (YTD)") : t("overview.monthlyRegularPay", "Monthly regular pay")}
                 value={formatMoney(String(basePeriodNum))}
                 note={
                   baseMonthlyNum > 0
                     ? isYear
                       ? `${formatMoney(String(baseMonthlyNum))}/mo × ${periodMonths} mo`
-                      : "Recurring from your profile pay"
+                      : t("overview.recurringProfile", "Recurring from your profile pay")
                     : "Not set yet in Profile"
                 }
                 tone={baseMonthlyNum > 0 ? "positive" : ""}
-                health={baseMonthlyNum > 0 ? { tone: "safe", label: "Active" } : { tone: "warning", label: "Set pay" }}
-                action={{ label: "Update pay →", to: "/settings" }}
+                health={baseMonthlyNum > 0 ? { tone: "safe", label: t("overview.active", "Active") } : { tone: "warning", label: "Set pay" }}
+                action={{ label: t("overview.updatePay", "Update pay →"), to: "/settings" }}
               />
               <KpiCard
-                label={isYear ? "Extra sources (YTD)" : "Extra income sources"}
+                label={isYear ? "Extra sources (YTD)" : t("overview.extraIncomeSources", "Extra income sources")}
                 value={formatMoney(String(additionalIncomeNum))}
                 note={
                   additionalIncomeNum > 0
                     ? isYear
                       ? "Bonuses, freelance & one-time inflows this year"
                       : "Bonuses, freelance & side income this month"
-                    : isYear
-                      ? "No extra income recorded this year"
-                      : "No extra income recorded this month"
+                    : t("overview.noExtraIncome", "No extra income recorded this period")
                 }
                 tone={additionalIncomeNum > 0 ? "positive" : ""}
-                health={additionalIncomeNum > 0 ? { tone: "safe", label: "Bonus" } : { tone: "neutral", label: "Optional" }}
-                action={{ label: "+ Add extra", onClick: () => setExtraIncomeOpen(true) }}
+                health={additionalIncomeNum > 0 ? { tone: "safe", label: "Bonus" } : { tone: "neutral", label: t("overview.optional", "Optional") }}
+                action={{ label: t("overview.addExtra", "+ Add extra"), onClick: () => setExtraIncomeOpen(true) }}
               />
               <KpiCard
-                label={isYear ? "Total spent (YTD)" : "Expenses recorded"}
+                label={isYear ? "Total spent (YTD)" : t("overview.expensesRecorded", "Expenses recorded")}
                 value={formatMoney(String(expensesNum))}
                 note={
                   totalIncomeNum > 0
@@ -427,35 +427,42 @@ export function DashboardPage() {
                 }
                 tone="negative"
                 health={spendHealth}
-                action={{ label: "View spend →", to: "/transactions" }}
+                action={{ label: t("overview.viewSpend", "View spend →"), to: "/transactions" }}
               />
               <KpiCard
-                label={isYear ? "Left over (YTD)" : "Left over this month"}
+                label={isYear ? t("overview.leftOverYear", "Left over (YTD)") : t("overview.leftOverMonth", "Left over this month")}
                 value={formatMoney(String(leftOverNum))}
                 note={`Savings rate: ${savingsRateNum.toFixed(1)}% (target 20%+)`}
-                health={totalIncomeNum > 0 ? cashHealth : rateHealth}
+                health={
+                  totalIncomeNum > 0
+                    ? {
+                        ...cashHealth,
+                        label: cashHealth.tone === "safe" ? t("overview.healthy", cashHealth.label) : cashHealth.tone === "danger" ? t("overview.deficit", cashHealth.label) : cashHealth.label,
+                      }
+                    : rateHealth
+                }
               />
             </div>
 
             {/* Crisp 1-line equation strip so anyone understands the exact calculation immediately */}
             <div className="ov-equation-bar" aria-label="Cash flow calculation breakdown">
               <span className="ov-eq-chip">
-                <small>Regular</small>
+                <small>{t("overview.regular", "Regular")}</small>
                 <strong>{formatMoney(String(basePeriodNum))}</strong>
               </span>
               <span className="ov-eq-op" aria-hidden="true">+</span>
               <span className="ov-eq-chip">
-                <small>Extra</small>
+                <small>{t("overview.extra", "Extra")}</small>
                 <strong>{formatMoney(String(additionalIncomeNum))}</strong>
               </span>
               <span className="ov-eq-op" aria-hidden="true">−</span>
               <span className="ov-eq-chip is-spend">
-                <small>Spent</small>
+                <small>{t("overview.spent", "Spent")}</small>
                 <strong>{formatMoney(String(expensesNum))}</strong>
               </span>
               <span className="ov-eq-op" aria-hidden="true">=</span>
               <span className={`ov-eq-chip is-result tone-${cashHealth.tone}`}>
-                <small>{leftOverNum >= 0 ? "Remaining" : "Shortfall"}</small>
+                <small>{leftOverNum >= 0 ? t("overview.remaining", "Remaining") : t("overview.shortfall", "Shortfall")}</small>
                 <strong>{formatMoney(String(leftOverNum))}</strong>
               </span>
             </div>
@@ -464,18 +471,18 @@ export function DashboardPage() {
           {/* 3. Charts strictly matching selected period */}
           <div className="overview-chart-grid overview-primary-charts">
             <LineChart
-              title={isYear ? "Cash flow trend (this year)" : reportPage.chartTitle}
+              title={isYear ? `${t("overview.cashFlow", "Cash flow")} (${t("overview.yearly", "Yearly")})` : t("overview.cashFlow", reportPage.chartTitle)}
               description={
                 isYear
                   ? `Monthly income and expenses from Jan through ${monthNames[today.getMonth()]} ${today.getFullYear()}.`
-                  : reportPage.chartDescription
+                  : t("overview.cashFlowSub", reportPage.chartDescription)
               }
               points={chartPoints}
               series={chartSeries}
               emptyDescription={reportPage.emptyChartDescription}
             />
             <BarChart
-              title="Where spending went"
+              title={t("overview.whereSpendingWent", "Where spending went")}
               description={
                 isYear
                   ? `Recorded expenses by category for ${periodLabel}.`
@@ -500,12 +507,12 @@ export function DashboardPage() {
             />
             <div className="ov-nw-header">
               <div className="ov-nw-title-row">
-                <h2 id="networth-heading">Net Worth</h2>
-                <span className="ov-period-pill">All-time</span>
+                <h2 id="networth-heading">{t("overview.netWorth", "Net Worth")}</h2>
+                <span className="ov-period-pill">{t("overview.allTime", "All-time")}</span>
               </div>
               <div className={`ov-nw-total tone-${netHealth.tone}`}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                  <span>Net Worth</span>
+                  <span>{t("overview.netWorth", "Net Worth")}</span>
                   <span className={`health-badge health-${netHealth.tone}`}>{netHealth.label}</span>
                 </div>
                 <strong>{formatMoney(String(netPositionNum))}</strong>
@@ -577,7 +584,7 @@ export function DashboardPage() {
       <section className="panel transactions-panel overview-transactions">
         <div className="panel-heading data-panel-heading">
           <div>
-            <h2>Recent transactions</h2>
+            <h2>{t("overview.recentTransactions", "Recent transactions")}</h2>
             <p>Your latest recorded financial activity.</p>
           </div>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>

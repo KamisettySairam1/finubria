@@ -31,7 +31,7 @@ def _pan_cryptography():
         ) from error
     fingerprint_key = hmac.new(
         key_bytes,
-        b"dhansetu-pan-fingerprint",
+        b"app-pan-fingerprint-v1",
         hashlib.sha256,
     ).digest()
     return fernet, fingerprint_key

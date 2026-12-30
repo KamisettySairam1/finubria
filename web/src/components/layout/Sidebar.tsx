@@ -1,6 +1,7 @@
 import SvgIcon from "@mui/material/SvgIcon";
 import { NavLink } from "react-router-dom";
 import { useSession } from "../../app/SessionContext";
+import { useI18n } from "../../i18n/I18nContext";
 
 const navigationItems = [
   { label: "Overview", to: "/", icon: "⌂", end: true },
@@ -20,6 +21,7 @@ type SidebarProps = {
 
 export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   const { user } = useSession();
+  const { t } = useI18n();
   const today = new Date();
   const dateTime = [
     today.getFullYear(),
@@ -38,7 +40,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
       <div className="sidebar-brand-row">
         <NavLink className="brand" to="/" aria-label="Finubria home">
           <img className="brand-mark brand-logo-img" src="/finubria-logo.svg" alt="" width={34} height={34} />
-          <span>Finubria</span>
+          <span>{t("brand.name", "Finubria")}</span>
         </NavLink>
         <button
           className="sidebar-toggle"

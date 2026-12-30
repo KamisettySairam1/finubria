@@ -150,10 +150,10 @@ export function TransactionsPage() {
     const onSync = () => {
       if (document.visibilityState === "visible") void load();
     };
-    window.addEventListener("dhansetu:sync-tick", onSync);
+    window.addEventListener("app:sync-tick", onSync);
     return () => {
       controller.abort();
-      window.removeEventListener("dhansetu:sync-tick", onSync);
+      window.removeEventListener("app:sync-tick", onSync);
     };
   }, []);
 
@@ -420,11 +420,16 @@ export function TransactionsPage() {
         {!showForm && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <button
-              className="secondary-button page-action"
+              className="secondary-button page-action bi-open-btn"
               type="button"
               onClick={() => setImportOpen(true)}
             >
-              📄 Import PDF / Excel / CSV
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <path d="m17 8-5-5-5 5" />
+                <path d="M12 3v12" />
+              </svg>
+              <span>Import PDF / Excel / CSV</span>
             </button>
             <button className="primary-button page-action" type="button" onClick={toggleForm}>
               <span aria-hidden="true">+</span>

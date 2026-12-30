@@ -18,8 +18,9 @@ export function ProfileCompletionBanner() {
     prevPathRef.current = pathname;
   }, [pathname]);
 
+  const isOverview = pathname === "/overview" || pathname === "/";
   const completion = user?.profile_completion;
-  if (!completion || completion.is_complete || pathname === "/settings" || dismissed) {
+  if (!completion || completion.is_complete || !isOverview || dismissed) {
     return null;
   }
 

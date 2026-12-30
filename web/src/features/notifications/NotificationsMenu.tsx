@@ -34,10 +34,10 @@ export function NotificationsMenu() {
         void refresh();
       }
     };
-    window.addEventListener("dhansetu:sync-tick", onSync);
+    window.addEventListener("app:sync-tick", onSync);
     return () => {
       controller.abort();
-      window.removeEventListener("dhansetu:sync-tick", onSync);
+      window.removeEventListener("app:sync-tick", onSync);
     };
   }, []);
 

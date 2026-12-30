@@ -15,13 +15,14 @@
     display: none !important;
   }
 
-  /* Keep footer & page content cleanly clear of the fixed bottom bar + floating corner orbs */
-  .page-content {
-    padding-bottom: 24px;
+  /* Hide desktop footer inside the mobile app shell (shown below login form & on desktop) */
+  .app-footer {
+    display: none !important;
   }
 
-  .app-footer {
-    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  /* Keep page content cleanly clear of the fixed bottom bar + floating corner orbs */
+  .page-content {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
   }
 
   /* Lift corner floating orbs cleanly above the bottom tab bar */
@@ -190,11 +191,10 @@
     box-shadow: 0 8px 20px rgba(29, 78, 216, 0.36);
   }
 
-  /* Compact Top Header on Phone Widths */
+  /* Compact Top Header on Phone Widths (keep Search & Theme toggle always accessible) */
   @media (max-width: 600px) {
     .header-quick-add-btn,
-    .header-lifestyle-btn,
-    .header-theme-btn {
+    .header-lifestyle-btn {
       display: none !important;
     }
   }

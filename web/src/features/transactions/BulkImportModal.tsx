@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useSession } from "../../app/SessionContext";
 import { useCustomAlert } from "../../components/ui/CustomAlertService";
 import { useModalScrollLock } from "../../components/ui/useModalScrollLock";
+import { useI18n } from "../../i18n/I18nContext";
 import { formatMoney } from "../../shared/formatters";
 import {
   commitTransactionImport,
@@ -24,6 +25,7 @@ const FREQ_CHOICES = ["one_time", "monthly", "daily", "annually"] as const;
 export function BulkImportModal({ open, onClose, onImported }: Props) {
   const { csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
+  const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [downloadingFmt, setDownloadingFmt] = useState<"csv" | "xlsx" | null>(null);
@@ -130,7 +132,7 @@ export function BulkImportModal({ open, onClose, onImported }: Props) {
         `Imported ${res.created_count} transaction${res.created_count === 1 ? "" : "s"}${res.skipped_count ? ` (${res.skipped_count} skipped)` : ""}.`,
         "success",
       );
-      window.dispatchEvent(new CustomEvent("dhansetu:sync-tick"));
+      window.dispatchEvent(new CustomEvent("app:sync-tick"));
       onImported?.(res.created_count);
       handleClose();
     } catch (err) {
@@ -153,14 +155,16 @@ export function BulkImportModal({ open, onClose, onImported }: Props) {
       <div className="ds-modal ds-platform-modal bi-modal" onClick={(e) => e.stopPropagation()}>
         <div className="ds-platform-header">
           <div>
-            <span className="ds-platform-eyebrow">📄 BULK IMPORT</span>
-            <h2 id="bi-title">Import PDF, Excel, or CSV Statements</h2>
+            <span className="ds-platform-eyebrow">📄 {t("bi.eyebrow", "BULK IMPORT")}</span>
+            <h2 id="bi-title">{t("bi.title", "Import PDF, Excel, or CSV Statements")}</h2>
             <p>
-              Upload SBI / HDFC / ICICI / Axis EMI or bank PDFs, or use our validated Excel/CSV template.
-              Review every row before anything is saved.
+              {t(
+                "bi.subtitle",
+                "Upload SBI / HDFC / ICICI / Axis EMI or bank PDFs, or use our validated Excel/CSV template. Review every row before anything is saved.",
+              )}
             </p>
           </div>
-          <button className="icon-close-button" type="button" aria-label="Close" onClick={handleClose}>
+          <button className="icon-close-button" type="button" aria-label={t("common.close", "Close")} onClick={handleClose}>
             ×
           </button>
         </div>
@@ -170,25 +174,35 @@ export function BulkImportModal({ open, onClose, onImported }: Props) {
             <>
               <div className="bi-template-bar">
                 <div>
-                  <strong>1. Need a ready-to-fill template?</strong>
-                  <span>Excel (.xlsx) includes dropdown lists &amp; column instructions.</span>
+                  <strong>{t("bi.step1", "1. Need a ready-to-fill template?")}</strong>
+                  <span>{t("bi.step1Desc", "Excel (.xlsx) includes dropdown lists & column instructions.")}</span>
                 </div>
                 <div className="bi-template-btns">
                   <button
                     type="button"
-                    className="secondary-button"
+                    className="secondary-button bi-action-btn"
                     disabled={downloadingFmt !== null}
                     onClick={() => void handleDownloadTemplate("xlsx")}
                   >
-                    {downloadingFmt === "xlsx" ? "Downloading…" : "↓ Excel (.xlsx)"}
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 3v12" />
+                      <path d="m7 10 5 5 5-5" />
+                      <path d="M5 21h14" />
+                    </svg>
+                    <span>{downloadingFmt === "xlsx" ? t("common.loading", "Loading…") : t("bi.excelBtn", "Excel (.xlsx)")}</span>
                   </button>
                   <button
                     type="button"
-                    className="secondary-button"
+                    className="secondary-button bi-action-btn"
                     disabled={downloadingFmt !== null}
                     onClick={() => void handleDownloadTemplate("csv")}
                   >
-                    {downloadingFmt === "csv" ? "Downloading…" : "↓ CSV Template"}
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 3v12" />
+                      <path d="m7 10 5 5 5-5" />
+                      <path d="M5 21h14" />
+                    </svg>
+                    <span>{downloadingFmt === "csv" ? t("common.loading", "Loading…") : t("bi.csvBtn", "CSV Template")}</span>
                   </button>
                 </div>
               </div>
@@ -219,11 +233,33 @@ export function BulkImportModal({ open, onClose, onImported }: Props) {
                   hidden
                   onChange={(e) => void handleFile(e.target.files?.[0])}
                 />
-                <div className="bi-drop-icon" aria-hidden="true">📂</div>
+                <div className="bi-drop-icon" aria-hidden="true">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <path d="m17 8-5-5-5 5" />
+                    <path d="M12 3v12" />
+                  </svg>
+                </div>
                 <strong>
-                  {parsing ? "Reading & validating your file…" : "2. Drop your PDF, Excel, or CSV file here"}
+                  {parsing ? t("bi.parsing", "Reading & validating your file…") : t("bi.step2", "2. Upload your PDF, Excel, or CSV file")}
                 </strong>
-                <span>Supports SBI/HDFC/ICICI/Axis EMI PDFs, bank statements, .xlsx &amp; .csv (max 6 MB)</span>
+                <button
+                  type="button"
+                  className="primary-button bi-choose-btn"
+                  disabled={parsing}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    fileRef.current?.click();
+                  }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <path d="m17 8-5-5-5 5" />
+                    <path d="M12 3v12" />
+                  </svg>
+                  <span>{parsing ? t("bi.parsing", "Reading…") : t("bi.chooseFile", "Choose File")}</span>
+                </button>
+                <span>{t("bi.dropHint", "Supports SBI/HDFC/ICICI/Axis EMI PDFs, bank statements, .xlsx & .csv (max 6 MB)")}</span>
               </div>
 
               {error && <div className="inline-alert" role="alert">{error}</div>}
@@ -380,11 +416,11 @@ export function BulkImportModal({ open, onClose, onImported }: Props) {
           <span className="ds-platform-foot-note">
             {preview
               ? `${selectedRows.length} row(s) selected · Total volume ${formatMoney(String(selectedTotal), rows[0]?.currency || "INR")}`
-              : "Zero records are saved until you review and click Import."}
+              : t("bi.footerSafe", "Zero records are saved until you review and click Import.")}
           </span>
           <div style={{ display: "flex", gap: 8 }}>
             <button type="button" className="secondary-button" onClick={handleClose}>
-              Cancel
+              {t("common.cancel", "Cancel")}
             </button>
             {preview && (
               <button
@@ -393,7 +429,7 @@ export function BulkImportModal({ open, onClose, onImported }: Props) {
                 disabled={committing || selectedRows.length === 0}
                 onClick={() => void handleCommit()}
               >
-                {committing ? "Importing…" : `Import ${selectedRows.length} transaction${selectedRows.length === 1 ? "" : "s"}`}
+                {committing ? t("common.loading", "Importing…") : `${t("bi.importBtn", "Import")} ${selectedRows.length}`}
               </button>
             )}
           </div>

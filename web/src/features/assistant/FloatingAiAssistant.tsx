@@ -107,8 +107,8 @@ export function FloatingAiAssistant() {
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
-    window.addEventListener("dhansetu:open-ai", onOpen);
-    return () => window.removeEventListener("dhansetu:open-ai", onOpen);
+    window.addEventListener("app:open-ai", onOpen);
+    return () => window.removeEventListener("app:open-ai", onOpen);
   }, []);
 
   useEffect(() => {

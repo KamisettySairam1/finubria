@@ -106,7 +106,7 @@ export function downloadPdf<T>(
   </table>
   <div class="ftr">
     <span>Finubria · Your money. Your trust. Your control.</span>
-    <span>Yukti Genesis · dhansetu.amplify.app</span>
+    <span>Yukti Genesis · finubria.amplify.app</span>
   </div>
   <script>
     window.onload = function() {

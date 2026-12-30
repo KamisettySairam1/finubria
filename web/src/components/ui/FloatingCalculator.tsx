@@ -330,8 +330,8 @@ export function FloatingCalculator() {
 
   useEffect(() => {
     const onOpen = () => setOpen(true);
-    window.addEventListener("dhansetu:open-calculator", onOpen);
-    return () => window.removeEventListener("dhansetu:open-calculator", onOpen);
+    window.addEventListener("app:open-calculator", onOpen);
+    return () => window.removeEventListener("app:open-calculator", onOpen);
   }, []);
 
   useEffect(() => {

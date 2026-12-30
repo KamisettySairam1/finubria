@@ -44,7 +44,7 @@ EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() in {"1", "true", "yes"}
 EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "false").lower() in {"1", "true", "yes"}
 EMAIL_TIMEOUT = max(3, int(os.getenv("EMAIL_TIMEOUT", "10")))
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@dhansetu.local").strip()
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@app.local").strip()
 EMAIL_BACKEND = os.getenv(
     "DJANGO_EMAIL_BACKEND",
     (
@@ -268,7 +268,7 @@ else:
     CACHES = {
         "default": {
             "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-            "LOCATION": "dhansetu-default",
+            "LOCATION": "app-default",
         }
     }
 

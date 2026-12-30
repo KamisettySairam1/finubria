@@ -89,7 +89,7 @@ def _sanitize_llm_output(text: str) -> str:
 
 def _normalize_engine_label(raw: str) -> str:
     """Fits cleanly within AssistantMessage.engine (max_length=32)."""
-    label = (raw or "dhansetu_live").strip()
+    label = (raw or "local_live").strip()
     return label[:32]
 
 
@@ -702,7 +702,7 @@ def answer_question(user, question: str) -> tuple[str, str]:
     """
     guardrail_msg = _check_safety_guardrail(question)
     if guardrail_msg is not None:
-        return guardrail_msg, "dhansetu_guard"
+        return guardrail_msg, "local_guard"
 
     snap = build_financial_snapshot(user)
     wants_analysis = _needs_llm_reasoning(question)
@@ -711,7 +711,7 @@ def answer_question(user, question: str) -> tuple[str, str]:
     if not wants_analysis:
         local_direct = _try_local_engine_reply(question, snap)
         if local_direct is not None:
-            return local_direct, "dhansetu_live"
+            return local_direct, "local_live"
 
     # Layer 2: Call LLM only when analysis/decision/open-ended reasoning is needed
     if _user_within_llm_quota(user):
@@ -722,5 +722,5 @@ def answer_question(user, question: str) -> tuple[str, str]:
     # Layer 3: Guaranteed fallback to local engine (never crashes or returns empty)
     local_fallback = _try_local_engine_reply(question, snap)
     if local_fallback is not None:
-        return local_fallback, "dhansetu_live"
-    return _default_fallback_reply(snap), "dhansetu_live"
+        return local_fallback, "local_live"
+    return _default_fallback_reply(snap), "local_live"

@@ -1077,9 +1077,25 @@ export function AccessPage({ mode }: AccessPageProps) {
         </p>
         </div>
       </section>
-      <p className="ds-auth-footnote">
-        {brandName} · Your money. Your trust. Your control.
-      </p>
+      <footer className="ds-auth-footnote">
+        <span>{brandName} · Your money. Your trust. Your control.</span>
+        <span className="ds-auth-foot-links">
+          <a
+            href="https://docs.google.com/forms/d/e/1FAIpQLSfaZq2cz_gZ7JdQI-3QuQgtv4hUh8uQTVwh51BBMm1CdyoIXw/viewform?usp=publish-editor"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Send feedback
+          </a>
+          <span aria-hidden="true">·</span>
+          <span>
+            © 2027{" "}
+            <a href="https://yuktigenesis.com/" target="_blank" rel="noopener noreferrer">
+              Yukti Genesis
+            </a>
+          </span>
+        </span>
+      </footer>
       </div>
       <Suspense fallback={null}>
         {termsOpen && (

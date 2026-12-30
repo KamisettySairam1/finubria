@@ -27,8 +27,8 @@ const STATIC_BUNDLES: Record<SupportedLanguage, Record<string, string>> = {
   te,
 };
 
-const STORAGE_KEY = "dhansetu_language";
-const DB_CACHE_PREFIX = "dhansetu_db_tr_";
+const STORAGE_KEY = "app_language";
+const DB_CACHE_PREFIX = "app_db_tr_";
 
 function isSupportedLanguage(code: string | undefined | null): code is SupportedLanguage {
   return code === "en" || code === "hi" || code === "te";
@@ -69,7 +69,7 @@ type I18nContextValue = {
 const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const { user, csrfToken } = useSession();
+  const { user, csrfToken, updateUser } = useSession();
   const [language, setLanguageState] = useState<SupportedLanguage>(readInitialLanguage);
   const [dbTranslations, setDbTranslations] = useState<Record<string, string>>(() =>
     readCachedDbMap(readInitialLanguage()),
@@ -115,9 +115,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         }
       }
     }
-    // Only react to server preference changes, not local toggles
+    // Only react to login/account change or server preference changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.preferred_language]);
+  }, [user?.username, user?.preferred_language]);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -137,18 +137,19 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       }
       // 2. Refresh live DB translations silently
       void fetchDbBundle(next);
-      // 3. Persist preference to account DB when signed in
+      // 3. Persist preference to account DB & keep local session state in sync
       if (persistToServer && user && csrfToken) {
+        updateUser({ preferred_language: next });
         void apiRequest("/auth/profile/", {
           method: "PATCH",
           body: { preferred_language: next },
           csrfToken,
         }).catch(() => {
-          // Do not block instant language switching on transient API errors
+          // Keep instant local UI switch active even if network drops temporarily
         });
       }
     },
-    [user, csrfToken, fetchDbBundle],
+    [user, csrfToken, fetchDbBundle, updateUser],
   );
 
   const t = useCallback(

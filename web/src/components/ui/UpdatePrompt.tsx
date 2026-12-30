@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useModalScrollLock } from "./useModalScrollLock";
 
 const CHECK_INTERVAL_MS = 2 * 60 * 1000; // Every 2 minutes while tab is active
-const SEEN_TS_KEY = "dhansetu-seen-build-ts";
+const SEEN_TS_KEY = "app-seen-build-ts";
 
 type VersionPayload = {
   timestamp?: number;
