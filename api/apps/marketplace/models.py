@@ -206,6 +206,70 @@ class DirectMessage(models.Model):
         ]
 
 
+class PostReaction(models.Model):
+    """Per-user Like / Dislike reaction on a Community post (PostgreSQL source of truth,
+    accelerated via Redis counters cache when REDIS_URL is configured).
+    """
+
+    class Reaction(models.TextChoices):
+        LIKE = "like", "Like"
+        DISLIKE = "dislike", "Dislike"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    post = models.ForeignKey(
+        MarketplacePost,
+        on_delete=models.CASCADE,
+        related_name="reactions",
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="post_reactions",
+    )
+    reaction = models.CharField(max_length=12, choices=Reaction.choices)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "marketplace_post_reaction"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["post", "user"],
+                name="unique_post_user_reaction",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["post", "reaction"], name="post_reaction_post_kind_idx"),
+        ]
+
+
+class PostComment(models.Model):
+    """Persistent discussion comments on a Community post."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    post = models.ForeignKey(
+        MarketplacePost,
+        on_delete=models.CASCADE,
+        related_name="comments",
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="post_comments",
+    )
+    body = models.TextField(max_length=1000)
+    is_deleted = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "marketplace_post_comment"
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(fields=["post", "is_deleted", "created_at"], name="post_comment_thread_idx"),
+        ]
+
+
 class MarketplaceAuditEvent(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(

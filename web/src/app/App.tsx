@@ -50,6 +50,9 @@ const ReportsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("../pages/SettingsPage").then((m) => ({ default: m.SettingsPage })),
 );
+const BlogsPage = lazy(() =>
+  import("../pages/BlogsPage").then((m) => ({ default: m.BlogsPage })),
+);
 const NotFoundPage = lazy(() =>
   import("../pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })),
 );
@@ -157,6 +160,7 @@ function App() {
                         <Route path="/groups" element={<FeatureGate featureKey="groups"><GroupsPage /></FeatureGate>} />
                         <Route path="/reminders" element={<FeatureGate featureKey="reminders"><RemindersPage /></FeatureGate>} />
                         <Route path="/reports" element={<FeatureGate featureKey="reports"><ReportsPage /></FeatureGate>} />
+                        <Route path="/blogs" element={<BlogsPage />} />
                         <Route path="/settings" element={<SettingsPage />} />
                         <Route path="*" element={<NotFoundPage />} />
                       </Route>

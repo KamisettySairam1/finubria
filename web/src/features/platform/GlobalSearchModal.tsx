@@ -11,7 +11,8 @@ export type PlatformModalRequest =
   | { type: "about" }
   | { type: "terms" }
   | { type: "faqs"; highlight?: string }
-  | { type: "lifestyle" };
+  | { type: "lifestyle" }
+  | { type: "plans" };
 
 type Props = {
   open: boolean;
@@ -61,6 +62,26 @@ export function GlobalSearchModal({ open, onClose, onOpenModal }: Props) {
         target: "/settings",
         targetHighlight: "delete-account",
         keywords: "delete disable deactivate remove close account recover",
+      },
+      {
+        id: "act-plans",
+        category: "App Info",
+        icon: "💎",
+        title: "Subscription & Plans (Plus)",
+        snippet: "Compare Free, Plus & Pro features and limits",
+        action_type: "modal",
+        target: "plans",
+        keywords: "plan plans subscription pricing billing plus pro free upgrade razorpay payment",
+      },
+      {
+        id: "act-blogs",
+        category: "Pages & Modules",
+        icon: "📰",
+        title: "Finance Pulse Blogs (Pro)",
+        snippet: "Daily inflation, GST, tax & RBI news with wallet impact",
+        action_type: "route",
+        target: "/blogs",
+        keywords: "blog blogs news inflation food gst tax rbi repo rate updates policy",
       },
       {
         id: "act-about",
@@ -282,6 +303,7 @@ export function GlobalSearchModal({ open, onClose, onOpenModal }: Props) {
       else if (item.target === "terms") onOpenModal({ type: "terms" });
       else if (item.target === "faqs") onOpenModal({ type: "faqs", highlight: item.highlight });
       else if (item.target === "lifestyle") onOpenModal({ type: "lifestyle" });
+      else if (item.target === "plans") onOpenModal({ type: "plans" });
       return;
     }
     navigate(item.target);

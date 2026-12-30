@@ -20,4 +20,6 @@ urlpatterns = [
     path("api/v1/complaints/", include("apps.complaints.urls")),
     path("api/v1/features/", include("apps.features.urls")),
     path("api/v1/content/", include("apps.platform_content.urls")),
+    path("api/v1/subscriptions/", include("apps.subscriptions.urls")),
+    path("api/v1/blogs/", include("apps.blogs.urls")),
 ]

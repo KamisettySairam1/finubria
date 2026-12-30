@@ -10,21 +10,25 @@ import { PageStatus } from "../components/ui/PageStatus";
 import { ReportHoverButton } from "../features/complaints/ReportModal";
 import { formatMoney, formatOptionLabel } from "../shared/formatters";
 import {
+  addPostComment,
   createPost,
   deletePost,
+  deletePostComment,
   getMyPortfolio,
   getPublicPortfolio,
   listConversations,
   listMessages,
+  listPostComments,
   listPosts,
-  reactToPost,
   sendMessage,
   startConversation,
   updateMyPortfolio,
+  votePost,
   type DirectConversation,
   type DirectMessage,
   type MarketplacePost,
   type PortfolioProfile,
+  type PostCommentItem,
   type PostType,
   type RiskLevel,
 } from "../features/marketplace/api";
@@ -96,6 +100,94 @@ export function CommunityPage() {
   const [messages, setMessages] = useState<DirectMessage[]>([]);
   const [chatText, setChatText] = useState("");
   const [sendingChat, setSendingChat] = useState(false);
+
+  // Like / Dislike / Comment thread state (Redis + PostgreSQL backed)
+  const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(null);
+  const [commentsByPost, setCommentsByPost] = useState<Record<string, PostCommentItem[]>>({});
+  const [commentsLoadingId, setCommentsLoadingId] = useState<string | null>(null);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [commentSubmitting, setCommentSubmitting] = useState(false);
+
+  async function handleVote(post: MarketplacePost, reaction: "like" | "dislike") {
+    try {
+      const res = await votePost(post.id, reaction, csrfToken);
+      setPosts((curr) =>
+        curr.map((p) =>
+          p.id === post.id
+            ? {
+                ...p,
+                user_reaction: res.user_reaction,
+                likes_count: res.likes_count,
+                dislikes_count: res.dislikes_count,
+                comments_count: res.comments_count,
+              }
+            : p,
+        ),
+      );
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not record reaction.", "error");
+    }
+  }
+
+  async function handleToggleComments(post: MarketplacePost) {
+    if (openCommentsPostId === post.id) {
+      setOpenCommentsPostId(null);
+      return;
+    }
+    setOpenCommentsPostId(post.id);
+    setCommentDraft("");
+    setCommentsLoadingId(post.id);
+    try {
+      const rows = await listPostComments(post.id);
+      setCommentsByPost((curr) => ({ ...curr, [post.id]: rows }));
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not load comments.", "error");
+    } finally {
+      setCommentsLoadingId(null);
+    }
+  }
+
+  async function handleAddComment(post: MarketplacePost, e: FormEvent) {
+    e.preventDefault();
+    const text = commentDraft.trim();
+    if (!text) return;
+    setCommentSubmitting(true);
+    try {
+      const res = await addPostComment(post.id, text, csrfToken);
+      setCommentsByPost((curr) => ({
+        ...curr,
+        [post.id]: [...(curr[post.id] || []), res.comment],
+      }));
+      setPosts((curr) =>
+        curr.map((p) =>
+          p.id === post.id ? { ...p, comments_count: res.comments_count } : p,
+        ),
+      );
+      setCommentDraft("");
+      showAlert("Comment posted.", "success");
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not post comment.", "error");
+    } finally {
+      setCommentSubmitting(false);
+    }
+  }
+
+  async function handleDeleteComment(post: MarketplacePost, commentId: string) {
+    try {
+      const res = await deletePostComment(post.id, commentId, csrfToken);
+      setCommentsByPost((curr) => ({
+        ...curr,
+        [post.id]: (curr[post.id] || []).filter((c) => c.id !== commentId),
+      }));
+      setPosts((curr) =>
+        curr.map((p) =>
+          p.id === post.id ? { ...p, comments_count: res.comments_count } : p,
+        ),
+      );
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not delete comment.", "error");
+    }
+  }
 
   const closePortfolioModal = useCallback(() => setViewingPortfolio(null), []);
   useModalScrollLock(viewingPortfolio !== null, closePortfolioModal);
@@ -560,20 +652,30 @@ export function CommunityPage() {
                     </div>
                     <div className="post-actions">
                       <button
-                        className="row-action-button"
+                        className={`post-vote-btn${post.user_reaction === "like" ? " is-like-active" : ""}`}
                         type="button"
-                        onClick={() => {
-                          void reactToPost(post.id, csrfToken).then((res) => {
-                            setPosts((curr) =>
-                              curr.map((p) =>
-                                p.id === post.id ? { ...p, reaction_count: res.reaction_count } : p,
-                              ),
-                            );
-                            showAlert("Interest recorded & author notified.");
-                          }, () => {});
-                        }}
+                        aria-label={`Like post (${post.likes_count ?? 0})`}
+                        aria-pressed={post.user_reaction === "like"}
+                        onClick={() => void handleVote(post, "like")}
                       >
-                        ♥ {post.reaction_count ?? 0}
+                        👍 {post.likes_count ?? post.reaction_count ?? 0}
+                      </button>
+                      <button
+                        className={`post-vote-btn${post.user_reaction === "dislike" ? " is-dislike-active" : ""}`}
+                        type="button"
+                        aria-label={`Dislike post (${post.dislikes_count ?? 0})`}
+                        aria-pressed={post.user_reaction === "dislike"}
+                        onClick={() => void handleVote(post, "dislike")}
+                      >
+                        👎 {post.dislikes_count ?? 0}
+                      </button>
+                      <button
+                        className={`post-vote-btn${openCommentsPostId === post.id ? " is-comment-active" : ""}`}
+                        type="button"
+                        aria-label={`Comments (${post.comments_count ?? 0})`}
+                        onClick={() => void handleToggleComments(post)}
+                      >
+                        💬 {post.comments_count ?? 0}
                       </button>
                       <button
                         className="row-action-button"
@@ -601,6 +703,57 @@ export function CommunityPage() {
                       )}
                     </div>
                   </div>
+                  {openCommentsPostId === post.id && (
+                    <div className="post-comments-panel">
+                      {commentsLoadingId === post.id && (
+                        <p className="post-comment-muted">Loading comments…</p>
+                      )}
+                      {commentsLoadingId !== post.id && (commentsByPost[post.id] || []).length === 0 && (
+                        <p className="post-comment-muted">No comments yet — start the discussion!</p>
+                      )}
+                      <div className="post-comments-list">
+                        {(commentsByPost[post.id] || []).map((c) => (
+                          <div key={c.id} className="post-comment-item">
+                            <div className="post-comment-head">
+                              <strong>{c.author_display_name}</strong>
+                              <span>{c.created_at.slice(0, 10)}</span>
+                              {(c.is_author || post.is_author) && (
+                                <button
+                                  type="button"
+                                  className="post-comment-del"
+                                  title="Delete comment"
+                                  onClick={() => void handleDeleteComment(post, c.id)}
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </div>
+                            <p>{c.body}</p>
+                          </div>
+                        ))}
+                      </div>
+                      <form
+                        className="post-comment-form"
+                        onSubmit={(e) => void handleAddComment(post, e)}
+                      >
+                        <input
+                          type="text"
+                          placeholder="Write a comment…"
+                          maxLength={1000}
+                          value={commentDraft}
+                          onChange={(e) => setCommentDraft(e.target.value)}
+                          aria-label="Write a comment"
+                        />
+                        <button
+                          type="submit"
+                          className="primary-button"
+                          disabled={commentSubmitting || !commentDraft.trim()}
+                        >
+                          {commentSubmitting ? "…" : "Post"}
+                        </button>
+                      </form>
+                    </div>
+                  )}
                 </article>
               ))}
             </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { Suspense, lazy, useEffect, useState, type FormEvent } from "react";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useTheme } from "../app/ThemeContext";
 import { useSession } from "../app/SessionContext";
@@ -22,6 +22,13 @@ import {
   setActiveLocalePrefs,
 } from "../shared/formatters";
 import { ApiError } from "../shared/api";
+import { fetchMySubscription, type MySubscriptionResponse } from "../features/subscriptions/api";
+
+const SubscriptionsModal = lazy(() =>
+  import("../features/subscriptions/SubscriptionsModal").then((m) => ({
+    default: m.SubscriptionsModal,
+  })),
+);
 
 const page = {
   eyebrow: "PREFERENCES",
@@ -53,6 +60,8 @@ export function SettingsPage() {
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [plansOpen, setPlansOpen] = useState(false);
+  const [mySub, setMySub] = useState<MySubscriptionResponse | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [savedProfile, setSavedProfile] = useState<UserProfile | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -84,6 +93,26 @@ export function SettingsPage() {
     );
     return () => {
       active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadSub = () => {
+      void fetchMySubscription().then(
+        (res) => {
+          if (active) setMySub(res);
+        },
+        () => {
+          // ignore if unavailable
+        },
+      );
+    };
+    loadSub();
+    window.addEventListener("dhansetu:sync-tick", loadSub);
+    return () => {
+      active = false;
+      window.removeEventListener("dhansetu:sync-tick", loadSub);
     };
   }, []);
 
@@ -467,6 +496,38 @@ export function SettingsPage() {
         </div>
       )}
       {sessionSecurityEnabled && <ActiveSessionsPanel />}
+      <section className="panel sub-settings-card" data-search-target="subscription">
+        <div className="sub-settings-copy">
+          <div className="sub-settings-title-row">
+            <h2>Subscription &amp; Plan</h2>
+            <span className="sub-badge is-current">
+              {mySub?.plan?.name || "Plus"} · {mySub?.plan?.price_inr === 0 || !mySub ? "Free Beta" : `₹${Math.round(mySub.plan.price_inr)}/mo`}
+            </span>
+          </div>
+          <p>
+            {mySub?.plan
+              ? `${mySub.plan.max_devices} device${mySub.plan.max_devices === 1 ? "" : "s"} · ${
+                  mySub.plan.max_monthly_transactions === 0
+                    ? "Unlimited transactions"
+                    : `${mySub.plan.max_monthly_transactions} txns/mo`
+                } · ${
+                  mySub.plan.ai_queries_per_hour === 0
+                    ? "AI locked"
+                    : mySub.plan.ai_queries_per_hour >= 9999
+                      ? "Unlimited AI"
+                      : `${mySub.plan.ai_queries_per_hour} AI queries/hr`
+                }`
+              : "Enjoy Plus free during Beta — compare Free, Plus & upcoming Pro."}
+          </p>
+        </div>
+        <button
+          className="primary-button"
+          type="button"
+          onClick={() => setPlansOpen(true)}
+        >
+          Compare Plans
+        </button>
+      </section>
       <section className="panel settings-panel">
         <div className="settings-copy">
           <h2>{t("settings.appearance", page.appearance)}</h2>
@@ -552,6 +613,11 @@ export function SettingsPage() {
           {deletingAccount ? "Disabling…" : t("settings.deleteAccount", "Delete account")}
         </button>
       </div>
+      <Suspense fallback={null}>
+        {plansOpen && (
+          <SubscriptionsModal open={plansOpen} onClose={() => setPlansOpen(false)} />
+        )}
+      </Suspense>
     </>
   );
 }

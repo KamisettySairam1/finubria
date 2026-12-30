@@ -19,6 +19,12 @@ DATA_ENCRYPTION_KEY = os.getenv("DATA_ENCRYPTION_KEY", "")
 # Google Identity Services (OAuth 2.0 ID token verification)
 GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
 
+# Payment gateway (optional; set when moving Pro to live Razorpay / Cashfree)
+PAYMENT_GATEWAY_PROVIDER = os.getenv("PAYMENT_GATEWAY_PROVIDER", "").strip().lower()
+PAYMENT_GATEWAY_KEY_ID = os.getenv("PAYMENT_GATEWAY_KEY_ID", "").strip()
+PAYMENT_GATEWAY_KEY_SECRET = os.getenv("PAYMENT_GATEWAY_KEY_SECRET", "").strip()
+PAYMENT_GATEWAY_WEBHOOK_SECRET = os.getenv("PAYMENT_GATEWAY_WEBHOOK_SECRET", "").strip()
+
 # AI assistant (optional server-side LLM; falls back to live DhanSetu engine)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
@@ -135,6 +141,8 @@ INSTALLED_APPS = [
     "apps.complaints.apps.ComplaintsConfig",
     "apps.features.apps.FeaturesConfig",
     "apps.platform_content.apps.PlatformContentConfig",
+    "apps.subscriptions.apps.SubscriptionsConfig",
+    "apps.blogs.apps.BlogsConfig",
 ]
 
 MIDDLEWARE = [

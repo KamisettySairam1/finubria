@@ -181,12 +181,15 @@
 }
 
 .fuse-dropdown-copy strong {
-  display: block;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
   font-size: 12px;
   font-weight: 700;
 }
 
-.fuse-dropdown-copy span {
+.fuse-dropdown-copy > span {
   display: block;
   font-size: 10.5px;
   color: #718198;

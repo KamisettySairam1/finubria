@@ -106,6 +106,12 @@ const ROUTE_SEO: Record<string, RouteSeo> = {
     robots: "noindex, nofollow",
     canonicalPath: "/settings",
   },
+  "/blogs": {
+    title: "Finance Pulse Blogs | DhanSetu Pro Insights",
+    description: "Daily inflation, GST, tax & RBI policy updates explained with plain wallet impact.",
+    robots: "noindex, nofollow",
+    canonicalPath: "/blogs",
+  },
 };
 
 function setMetaTag(selector: string, attr: "name" | "property", key: string, content: string) {

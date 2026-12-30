@@ -107,23 +107,25 @@ test.describe("DhanSetu full authenticated feature suite", () => {
     expect(overflow).toBeFalsy();
   });
 
-  test("universal Quick Add Hub (+ Add) opens & shows all 6 intents + bulk import", async ({ page, isMobile }) => {
+  test("universal Quick Add Hub (+ Add) opens & shows all 8 intents + bulk import", async ({ page, isMobile }) => {
     if (isMobile) {
       await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
       await page.getByRole("button", { name: /Quick Add Anything/i }).click();
     } else {
       await page.getByRole("button", { name: /Quick Add transaction/i }).click();
     }
-    const dialog = page.getByRole("dialog", { name: /What happened with your money\?/i });
+    const dialog = page.getByRole("dialog", { name: /Which page are you adding to\?/i });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("button", { name: /I Spent Money/i })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: /I Earned Money/i })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Expense \/ Bill/i })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Income \/ Bonus/i })).toBeVisible();
     await expect(dialog.getByRole("button", { name: /Loan \/ Bank EMI/i })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Monthly Budget/i })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: /Financial Goal/i })).toBeVisible();
     await expect(dialog.getByRole("button", { name: /Bulk Import from PDF/i })).toBeVisible();
 
-    // Open expense form & verify recurring toggle (dialog title updates to "I Spent Money")
-    await dialog.getByRole("button", { name: /I Spent Money/i }).click();
-    const expenseDialog = page.getByRole("dialog", { name: /I Spent Money/i });
+    // Open expense form & verify recurring toggle
+    await dialog.getByRole("button", { name: /Expense \/ Bill/i }).click();
+    const expenseDialog = page.getByRole("dialog", { name: /Expense \/ Bill/i });
     await expect(expenseDialog.locator("#qa-repeat-check")).toBeVisible();
     await expenseDialog.locator("#qa-repeat-check").check();
     await expect(expenseDialog.getByRole("button", { name: "12 mo" })).toBeVisible();
@@ -153,12 +155,13 @@ test.describe("DhanSetu full authenticated feature suite", () => {
   });
 
   test("profile platform suite: Release Notes, FAQs, About, Terms & Hybrid i18n", async ({ page, isMobile }) => {
+    // Quick 2x2 App Info tiles: Updates (Release Notes), About, Terms, FAQs
     if (isMobile) {
       await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
-      await page.getByRole("button", { name: /Release Notes/i }).click();
+      await page.locator(".fuse-mobile-menu").getByRole("button", { name: /Release Notes|Updates/i }).click();
     } else {
       await page.locator(".header-profile-btn").click();
-      await page.getByRole("menuitem", { name: /Release Notes/i }).click();
+      await page.getByRole("menuitem", { name: /Release Notes|Updates/i }).click();
     }
     await expect(page.getByRole("dialog", { name: /What's New in DhanSetu/i })).toBeVisible();
     await expect(page.locator(".rn-version-pill").first()).toContainText(/v1\./);
@@ -243,6 +246,41 @@ test.describe("DhanSetu full authenticated feature suite", () => {
 
     await expect(page).toHaveURL(/\/settings/);
     await expect(page.locator('[data-search-target="sign-out"]')).toBeVisible();
+  });
+
+  test("subscription plans modal shows Free/Plus/Pro limits & community loads cleanly", async ({ page, isMobile }) => {
+    if (isMobile) {
+      await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
+      await page.getByRole("button", { name: /Subscription & Plans/i }).click();
+    } else {
+      await page.locator(".header-profile-btn").click();
+      await page.getByRole("menuitem", { name: /Subscription & Plans/i }).click();
+    }
+    const subDialog = page.getByRole("dialog", { name: /Choose the plan/i });
+    await expect(subDialog).toBeVisible();
+    await expect(subDialog).toContainText("5 posts/mo");
+    await expect(subDialog).toContainText("50 posts/mo");
+    await expect(subDialog).toContainText("Unlimited posts");
+    await expect(subDialog).toContainText("2 groups (future)");
+    await expect(subDialog).toContainText("5 groups (future)");
+    await page.keyboard.press("Escape");
+
+    await page.goto("/community");
+    await expect(page.getByRole("heading", { name: /Community/i }).first()).toBeVisible();
+  });
+
+  test("finance pulse blogs shows Pro teasers & paywall modal for non-Pro users", async ({ page }) => {
+    await page.goto("/blogs");
+    await expect(page.getByRole("heading", { name: /Finance News & Impact Blogs/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Read with Pro/i }).first()).toBeVisible();
+    await page.getByRole("button", { name: /Read with Pro/i }).first().click();
+    await expect(page.getByRole("dialog")).toContainText(/Unlock Full Wallet Impact/i);
+    await page.keyboard.press("Escape");
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1,
+    );
+    expect(overflow).toBeFalsy();
   });
 
   test("key pages load cleanly without JS errors or overflow", async ({ page }) => {

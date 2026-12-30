@@ -6,11 +6,24 @@ export type PostType = string;
 export type PostStatus = "open" | "paused" | "closed";
 export type RiskLevel = "low" | "moderate" | "high" | "not_specified";
 
+export type PostCommentItem = {
+  id: string;
+  author_username: string;
+  author_display_name: string;
+  is_author: boolean;
+  body: string;
+  created_at: string;
+};
+
 export type MarketplacePost = LifecycleRecord & {
   id: string;
   seq_id?: number;
   display_id?: string;
   reaction_count?: number;
+  likes_count?: number;
+  dislikes_count?: number;
+  comments_count?: number;
+  user_reaction?: "like" | "dislike" | null;
   author_username: string;
   author_display_name: string;
   author_avatar_url: string;
@@ -131,6 +144,64 @@ export function reactToPost(
 ): Promise<{ id: string; display_id: string; reaction_count: number }> {
   return apiRequest(`/marketplace/posts/${id}/react/`, {
     method: "POST",
+    csrfToken,
+  });
+}
+
+export function votePost(
+  id: string,
+  reaction: "like" | "dislike",
+  csrfToken: string,
+): Promise<{
+  id: string;
+  user_reaction: "like" | "dislike" | null;
+  likes_count: number;
+  dislikes_count: number;
+  comments_count: number;
+}> {
+  return apiRequest(`/marketplace/posts/${id}/vote/`, {
+    method: "POST",
+    body: { reaction },
+    csrfToken,
+  });
+}
+
+export function listPostComments(
+  id: string,
+  signal?: AbortSignal,
+): Promise<PostCommentItem[]> {
+  return apiRequest<PostCommentItem[]>(`/marketplace/posts/${id}/comments/`, { signal });
+}
+
+export function addPostComment(
+  id: string,
+  body: string,
+  csrfToken: string,
+): Promise<{
+  comment: PostCommentItem;
+  likes_count: number;
+  dislikes_count: number;
+  comments_count: number;
+}> {
+  return apiRequest(`/marketplace/posts/${id}/comments/`, {
+    method: "POST",
+    body: { body },
+    csrfToken,
+  });
+}
+
+export function deletePostComment(
+  postId: string,
+  commentId: string,
+  csrfToken: string,
+): Promise<{
+  deleted: boolean;
+  likes_count: number;
+  dislikes_count: number;
+  comments_count: number;
+}> {
+  return apiRequest(`/marketplace/posts/${postId}/comments/${commentId}/`, {
+    method: "DELETE",
     csrfToken,
   });
 }

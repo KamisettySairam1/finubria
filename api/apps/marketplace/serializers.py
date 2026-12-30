@@ -1,11 +1,13 @@
 from rest_framework import serializers
 
 from apps.core.encryption import decrypt_text, encrypt_text
+from .engagement_cache import get_post_engagement
 from .models import (
     DirectConversation,
     DirectMessage,
     MarketplacePost,
     PortfolioProfile,
+    PostReaction,
 )
 
 
@@ -59,6 +61,10 @@ class MarketplacePostSerializer(serializers.ModelSerializer):
     author_avatar_url = serializers.CharField(source="author.avatar_url", read_only=True)
     author_headline = serializers.SerializerMethodField()
     is_author = serializers.SerializerMethodField()
+    likes_count = serializers.SerializerMethodField()
+    dislikes_count = serializers.SerializerMethodField()
+    comments_count = serializers.SerializerMethodField()
+    user_reaction = serializers.SerializerMethodField()
 
     class Meta:
         model = MarketplacePost
@@ -67,6 +73,10 @@ class MarketplacePostSerializer(serializers.ModelSerializer):
             "seq_id",
             "display_id",
             "reaction_count",
+            "likes_count",
+            "dislikes_count",
+            "comments_count",
+            "user_reaction",
             "record_id",
             "version_number",
             "is_latest_version",
@@ -99,6 +109,10 @@ class MarketplacePostSerializer(serializers.ModelSerializer):
             "seq_id",
             "display_id",
             "reaction_count",
+            "likes_count",
+            "dislikes_count",
+            "comments_count",
+            "user_reaction",
             "record_id",
             "version_number",
             "author_username",
@@ -119,6 +133,25 @@ class MarketplacePostSerializer(serializers.ModelSerializer):
     def get_author_headline(self, post):
         profile = getattr(post.author, "portfolio_profile", None)
         return profile.headline if profile and profile.is_public else ""
+
+    def get_likes_count(self, post):
+        return get_post_engagement(post.id)["likes_count"]
+
+    def get_dislikes_count(self, post):
+        return get_post_engagement(post.id)["dislikes_count"]
+
+    def get_comments_count(self, post):
+        return get_post_engagement(post.id)["comments_count"]
+
+    def get_user_reaction(self, post):
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            return None
+        return (
+            PostReaction.objects.filter(post_id=post.id, user_id=request.user.id)
+            .values_list("reaction", flat=True)
+            .first()
+        )
 
     def get_is_author(self, post):
         request = self.context.get("request")

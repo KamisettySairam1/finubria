@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
@@ -10,6 +10,13 @@ import { ComboField, FormField, MoneyField } from "../components/ui/FormField";
 import { LineChart, type ChartPoint, type ChartSeries } from "../components/ui/LineChart";
 import { PageStatus } from "../components/ui/PageStatus";
 import { useModalScrollLock } from "../components/ui/useModalScrollLock";
+
+const QuickAddModal = lazy(() =>
+  import("../components/ui/QuickAddModal").then((m) => ({ default: m.QuickAddModal })),
+);
+const BulkImportModal = lazy(() =>
+  import("../features/transactions/BulkImportModal").then((m) => ({ default: m.BulkImportModal })),
+);
 import { ReportHoverButton } from "../features/complaints/ReportModal";
 import { createTransaction, listTransactions } from "../features/transactions/api";
 import type { TransactionRecord } from "../features/transactions/types";
@@ -114,6 +121,8 @@ export function DashboardPage() {
   const [extraDate, setExtraDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [savingExtra, setSavingExtra] = useState(false);
   const [guideDismissed, setGuideDismissed] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
 
   const closeExtraIncome = useCallback(() => {
     setExtraIncomeOpen(false);
@@ -312,9 +321,13 @@ export function DashboardPage() {
               <span aria-hidden="true">+</span> Extra income
             </button>
             <Link className="secondary-button" to="/reports">Reports</Link>
-            <Link className="primary-button" to="/transactions">
-              <span aria-hidden="true">+</span> Add transaction
-            </Link>
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => setQuickAddOpen(true)}
+            >
+              <span aria-hidden="true">+</span> Add anything
+            </button>
           </div>
         </div>
       </section>
@@ -676,6 +689,22 @@ export function DashboardPage() {
           </div>
         </div>
       )}
+      <Suspense fallback={null}>
+        {quickAddOpen && (
+          <QuickAddModal
+            open={quickAddOpen}
+            onClose={() => setQuickAddOpen(false)}
+            onOpenBulkImport={() => setBulkImportOpen(true)}
+          />
+        )}
+        {bulkImportOpen && (
+          <BulkImportModal
+            open={bulkImportOpen}
+            onClose={() => setBulkImportOpen(false)}
+            onImported={() => void load(period, undefined, true)}
+          />
+        )}
+      </Suspense>
     </>
   );
 }
