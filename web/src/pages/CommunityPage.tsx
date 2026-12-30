@@ -415,7 +415,7 @@ export function CommunityPage() {
       </section>
 
       <div className="disclaimer-banner" role="note">
-        <strong>Safety reminder:</strong> Community posts are peer-to-peer informational listings. Always verify counterparties independently, never share your PAN or passwords in chat, and confirm every financial transaction inside DhanSetu using two-party approval.
+        <strong>Safety reminder:</strong> Community posts are peer-to-peer informational listings. Always verify counterparties independently, never share your PAN or passwords in chat, and confirm every financial transaction inside Finubria using two-party approval.
       </div>
 
       <nav className="finance-section-tabs" aria-label="Community sections" role="tablist">
@@ -805,7 +805,7 @@ export function CommunityPage() {
                   setPortfolio({ ...portfolio, is_public: e.target.value === "public" })
                 }
               >
-                <option value="public">Visible to DhanSetu members</option>
+                <option value="public">Visible to Finubria members</option>
                 <option value="private">Private (only me)</option>
               </select>
             </div>
@@ -946,7 +946,7 @@ export function CommunityPage() {
               </button>
             </div>
             <div className="ds-modal-body">
-              <p><strong>{viewingPortfolio.portfolio.headline || "DhanSetu Member"}</strong></p>
+              <p><strong>{viewingPortfolio.portfolio.headline || "Finubria Member"}</strong></p>
               <p className="approval-meta">
                 Experience: {viewingPortfolio.portfolio.experience_years} year(s)
                 {viewingPortfolio.portfolio.is_verified ? " · Verified" : ""}

@@ -36,9 +36,9 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
   return (
     <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
       <div className="sidebar-brand-row">
-        <NavLink className="brand" to="/" aria-label="DhanSetu home">
-          <span className="brand-mark">D</span>
-          <span>DhanSetu</span>
+        <NavLink className="brand" to="/" aria-label="Finubria home">
+          <img className="brand-mark brand-logo-img" src="/finubria-logo.svg" alt="" width={34} height={34} />
+          <span>Finubria</span>
         </NavLink>
         <button
           className="sidebar-toggle"

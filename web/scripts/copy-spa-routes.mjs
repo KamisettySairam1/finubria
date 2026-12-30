@@ -29,15 +29,15 @@ const SPA_ROUTES = [
 // Route-level static SEO metadata baked into physical HTML files for crawlers
 const ROUTE_SEO_META = {
   login: {
-    title: "Sign In | DhanSetu — Personal Finance & Smart Loans",
+    title: "Sign In | Finubria — Personal Finance & Smart Loans",
     description:
-      "Sign in securely to DhanSetu using password or Google Sign-In to manage your personal finance, loans, and reminders.",
+      "Sign in securely to Finubria using password or Google Sign-In to manage your personal finance, loans, and reminders.",
     robots: "index, follow",
   },
   register: {
-    title: "Create Account | DhanSetu — Free Personal Finance Beta",
+    title: "Create Account | Finubria — Free Personal Finance Beta",
     description:
-      "Join DhanSetu for free to track cash flow, floating-rate loans, encrypted receipts, reminders, and multi-language finance insights.",
+      "Join Finubria for free to track cash flow, floating-rate loans, encrypted receipts, reminders, and multi-language finance insights.",
     robots: "index, follow",
   },
 };

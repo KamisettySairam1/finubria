@@ -192,9 +192,9 @@ class SendSignupEmailOtpView(APIView):
 
         try:
             send_app_email(
-                subject="DhanSetu — Verify your email address",
+                subject="Finubria — Verify your email address",
                 body=(
-                    f"Welcome to DhanSetu!\n\n"
+                    f"Welcome to Finubria!\n\n"
                     f"Your 6-digit email verification code is: {otp_code}\n\n"
                     f"This code expires in {self.OTP_TTL_MINUTES} minutes. "
                     f"If you didn't request this, you can safely ignore this email."
@@ -933,10 +933,10 @@ class ForgotPasswordView(APIView):
             expires_at=now + timedelta(minutes=self.OTP_TTL_MINUTES),
         )
 
-        subject = "DhanSetu — Password Reset Verification Code"
+        subject = "Finubria — Password Reset Verification Code"
         body = (
             f"Hello {user.first_name or user.username},\n\n"
-            f"Your 6-digit verification code to reset your DhanSetu password is: {otp_code}\n\n"
+            f"Your 6-digit verification code to reset your Finubria password is: {otp_code}\n\n"
             f"This code expires in {self.OTP_TTL_MINUTES} minutes. "
             "If you did not request a password reset, you can safely ignore this email."
         )

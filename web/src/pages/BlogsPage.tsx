@@ -288,14 +288,14 @@ export function BlogsPage() {
                         restaurant GST bills, floating-rate EMIs, and savings buffers over the next 30 days.
                       </p>
                       <p>
-                        Actionable step-by-step checklist tailored for DhanSetu budgets &amp; cash flow.
+                        Actionable step-by-step checklist tailored for Finubria budgets &amp; cash flow.
                       </p>
                     </div>
                     <div className="blog-paywall-overlay">
                       <span className="sub-badge is-pro">🔒 PRO EXCLUSIVE</span>
                       <h3>Unlock Full Wallet Impact &amp; Action Plan</h3>
                       <p>
-                        Finance Pulse full briefings are part of <strong>DhanSetu Pro</strong> (₹99/mo · payment gateway launching soon).
+                        Finance Pulse full briefings are part of <strong>Finubria Pro</strong> (₹99/mo · payment gateway launching soon).
                       </p>
                       <button
                         type="button"

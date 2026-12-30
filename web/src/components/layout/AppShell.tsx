@@ -17,7 +17,7 @@ const FloatingCalculator = lazy(() =>
 export function AppShell({ children }: { children: ReactNode }) {
   const { getMeta, isEnabled } = useFeatureConfig();
   const brand = getMeta("brand");
-  const brandName = String(brand.display_name || "DhanSetu");
+  const brandName = String(brand.display_name || "Finubria");
   const tagline = String(brand.tagline || "Your money. Your trust. Your control.");
   const copyright = String(brand.copyright || "© 2027 Yukti Genesis. All rights reserved.");
 

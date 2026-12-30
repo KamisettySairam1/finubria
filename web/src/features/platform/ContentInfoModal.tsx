@@ -112,7 +112,7 @@ export function ContentInfoModal({
               {data
                 ? trDb("app_info", sectionKey, "title", data.title)
                 : sectionKey === "about"
-                  ? "About DhanSetu"
+                  ? "About Finubria"
                   : "Terms & Conditions"}
             </h2>
             {data?.subtitle && (
@@ -227,7 +227,7 @@ export function ContentInfoModal({
             </div>
           ) : (
             <span className="ds-platform-foot-note">
-              {partnerName} · DhanSetu
+              {partnerName} · Finubria
             </span>
           )}
           <button type="button" className="secondary-button" onClick={onClose}>

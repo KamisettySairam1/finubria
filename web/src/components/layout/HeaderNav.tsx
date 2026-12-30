@@ -1,5 +1,4 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import SvgIcon from "@mui/material/SvgIcon";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
@@ -12,6 +11,8 @@ import { useReport } from "../../features/complaints/ReportModal";
 import { NotificationsMenu } from "../../features/notifications/NotificationsMenu";
 import { fetchMySubscription } from "../../features/subscriptions/api";
 import type { PlatformModalRequest } from "../../features/platform/GlobalSearchModal";
+import { MobileBottomNav } from "./MobileBottomNav";
+import { MobileMoreSheet } from "./MobileMoreSheet";
 
 // Lazy-load heavy popups so initial shell bundle stays lightweight
 const LifestyleSimulatorModal = lazy(() =>
@@ -157,8 +158,7 @@ export function HeaderNav() {
   }, []);
 
   const brandMeta = getMeta("brand");
-  const brandName = String(brandMeta.display_name || "DhanSetu");
-  const brandMark = String(brandMeta.mark || brandName.slice(0, 1).toUpperCase() || "D");
+  const brandName = String(brandMeta.display_name || "Finubria");
   const overviewMeta = getMeta("overview");
   const overviewLabel = getLabel("overview", "Overview");
   const overviewRoute = String(overviewMeta.route || "/overview");
@@ -243,7 +243,7 @@ export function HeaderNav() {
         </button>
 
         <NavLink className="fuse-brand" to={overviewRoute} aria-label={`${brandName} home`}>
-          <span className="brand-mark">{brandMark}</span>
+          <img className="brand-mark brand-logo-img" src="/finubria-logo.svg" alt="" width={32} height={32} />
           <span>{brandName}</span>
         </NavLink>
 
@@ -299,7 +299,7 @@ export function HeaderNav() {
       </div>
 
       <div className="fuse-header-right">
-        <AppTooltip content="Quick Add anything (Alt+N)" delayMs={450}>
+        <AppTooltip content="Quick Add (Alt+N)" delayMs={450}>
           <button
             className="header-quick-add-btn"
             type="button"
@@ -353,7 +353,7 @@ export function HeaderNav() {
         {notificationsEnabled && <NotificationsMenu />}
 
         <button
-          className="header-icon-btn"
+          className="header-icon-btn header-theme-btn"
           type="button"
           aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
           title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
@@ -474,7 +474,7 @@ export function HeaderNav() {
                   className="profile-tile-btn"
                   type="button"
                   role="menuitem"
-                  title={t("profile.about", "About DhanSetu")}
+                  title={t("profile.about", "About Finubria")}
                   onClick={() => handleOpenPlatformModal({ type: "about" })}
                 >
                   <span aria-hidden="true">ℹ</span>
@@ -549,222 +549,30 @@ export function HeaderNav() {
       </div>
     </header>
 
-      {mobileOpen &&
-        createPortal(
-          <>
-            <div
-              className="fuse-mobile-backdrop"
-              aria-hidden="true"
-              onClick={closeMobile}
-            />
-            <nav className="fuse-mobile-menu" aria-label="Mobile navigation">
-              <div className="fuse-mobile-header">
-                <NavLink className="fuse-brand" to={overviewRoute} onClick={closeMobile}>
-                  <span className="brand-mark">{brandMark}</span>
-                  <span>{brandName}</span>
-                </NavLink>
-                <button
-                  className="icon-close-button fuse-mobile-close"
-                  type="button"
-                  aria-label="Close navigation menu"
-                  onClick={closeMobile}
-                >
-                  ×
-                </button>
-              </div>
-              {isEnabled("overview") && (
-                <NavLink
-                  className={({ isActive }) => `fuse-dropdown-item${isActive ? " active" : ""}`}
-                  to={overviewRoute}
-                  end
-                  onClick={closeMobile}
-                >
-                  <span className="fuse-dropdown-icon" aria-hidden="true">{overviewIcon}</span>
-                  <span className="fuse-dropdown-copy">
-                    <strong>{overviewLabel}</strong>
-                    <span>{String(overviewMeta.description || "Dashboard summary")}</span>
-                  </span>
-                </NavLink>
-              )}
-              <button
-                className="fuse-dropdown-item"
-                type="button"
-                onClick={() => {
-                  closeMobile();
-                  setQuickAddOpen(true);
-                }}
-              >
-                <span className="fuse-dropdown-icon" aria-hidden="true">⚡</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>Quick Add Anything</strong>
-                  <span>Expense, income, loan, asset, reminder</span>
-                </span>
-              </button>
-              <button
-                className="fuse-dropdown-item"
-                type="button"
-                onClick={() => {
-                  closeMobile();
-                  setBulkImportOpen(true);
-                }}
-              >
-                <span className="fuse-dropdown-icon" aria-hidden="true">📄</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>Bulk Import PDF / Excel / CSV</strong>
-                  <span>Upload SBI/HDFC EMI statements</span>
-                </span>
-              </button>
-              <button
-                className="fuse-dropdown-item"
-                type="button"
-                onClick={() => {
-                  closeMobile();
-                  setSearchOpen(true);
-                }}
-              >
-                <span className="fuse-dropdown-icon" aria-hidden="true">⌕</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>{t("search.title", "Global Search")}</strong>
-                  <span>{t("nav.searchPlaceholder", "Search features, FAQs, actions…")}</span>
-                </span>
-              </button>
-              <button
-                className="fuse-dropdown-item"
-                type="button"
-                onClick={() => {
-                  closeMobile();
-                  setLifestyleOpen(true);
-                }}
-              >
-                <span className="fuse-dropdown-icon" aria-hidden="true">₹</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>{t("nav.lifestyleCheck", "Lifestyle Spend Check")}</strong>
-                  <span>{t("nav.lifestyleDesc", "Test if a spend is safe before you buy")}</span>
-                </span>
-              </button>
-              {moduleGroups.map((group) => (
-                <div key={group.id} style={{ display: "grid", gap: 4 }}>
-                  <div className="nav-caption fuse-mobile-group-title">
-                    <span aria-hidden="true">{group.icon}</span>
-                    <span>{group.label}</span>
-                  </div>
-                  {group.items.map((item) => (
-                    <NavLink
-                      className={({ isActive }) => `fuse-dropdown-item${isActive ? " active" : ""}`}
-                      key={item.to}
-                      to={item.to}
-                      onClick={closeMobile}
-                    >
-                      <span className="fuse-dropdown-icon" aria-hidden="true">{item.icon}</span>
-                      <span className="fuse-dropdown-copy">
-                        <strong>{item.label}</strong>
-                        <span>{item.description}</span>
-                      </span>
-                    </NavLink>
-                  ))}
-                </div>
-              ))}
-              <div className="nav-caption fuse-mobile-group-title">
-                <span aria-hidden="true">ℹ</span>
-                <span>App Info & Help</span>
-              </div>
-              <button
-                className="fuse-dropdown-item"
-                type="button"
-                onClick={() => handleOpenPlatformModal({ type: "plans" })}
-              >
-                <span className="fuse-dropdown-icon" aria-hidden="true">💎</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>
-                    Subscription &amp; Plans <span className="menu-plan-pill">{planName}</span>
-                  </strong>
-                  <span>Compare Free, Plus &amp; Pro limits</span>
-                </span>
-              </button>
-              <NavLink
-                className="fuse-dropdown-item"
-                to="/blogs"
-                onClick={closeMobile}
-              >
-                <span className="fuse-dropdown-icon" aria-hidden="true">📰</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>
-                    Finance Pulse Blogs <span className="menu-plan-pill is-pro">Pro</span>
-                  </strong>
-                  <span>Inflation, GST, tax &amp; RBI impact news</span>
-                </span>
-              </NavLink>
-              <div className="profile-pop-tiles mobile">
-                <button
-                  className="profile-tile-btn"
-                  type="button"
-                  title={t("profile.releaseNotes", "Release Notes")}
-                  onClick={() => handleOpenPlatformModal({ type: "release_notes" })}
-                >
-                  <span aria-hidden="true">🚀</span>
-                  <span>{t("profile.tileUpdates", "Updates")}</span>
-                </button>
-                <button
-                  className="profile-tile-btn"
-                  type="button"
-                  title={t("profile.faqs", "FAQs & Help")}
-                  onClick={() => handleOpenPlatformModal({ type: "faqs" })}
-                >
-                  <span aria-hidden="true">❓</span>
-                  <span>{t("profile.tileFaqs", "FAQs")}</span>
-                </button>
-                <button
-                  className="profile-tile-btn"
-                  type="button"
-                  title={t("profile.about", "About DhanSetu")}
-                  onClick={() => handleOpenPlatformModal({ type: "about" })}
-                >
-                  <span aria-hidden="true">ℹ</span>
-                  <span>{t("profile.tileAbout", "About")}</span>
-                </button>
-                <button
-                  className="profile-tile-btn"
-                  type="button"
-                  title={t("profile.terms", "Terms & Conditions")}
-                  onClick={() => handleOpenPlatformModal({ type: "terms" })}
-                >
-                  <span aria-hidden="true">📜</span>
-                  <span>{t("profile.tileTerms", "Terms")}</span>
-                </button>
-              </div>
-              <div className="profile-lang-row mobile" role="group" aria-label={t("profile.language", "Language")}>
-                <span className="profile-lang-label">🌐 {t("profile.language", "Language")}</span>
-                <div className="profile-lang-pills">
-                  {LANGUAGE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.code}
-                      type="button"
-                      className={`profile-lang-pill${language === opt.code ? " is-active" : ""}`}
-                      onClick={() => setLanguage(opt.code)}
-                      title={opt.label}
-                    >
-                      {opt.code.toUpperCase()}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <a
-                className="fuse-dropdown-item"
-                href={FEEDBACK_FORM_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={closeMobile}
-              >
-                <span className="fuse-dropdown-icon" aria-hidden="true">💬</span>
-                <span className="fuse-dropdown-copy">
-                  <strong>{t("profile.feedback", "Share Beta Feedback")}</strong>
-                  <span>{t("profile.feedbackDesc", "Help us improve DhanSetu")}</span>
-                </span>
-              </a>
-            </nav>
-          </>,
-          document.body,
-        )}
+      <MobileBottomNav
+        moreOpen={mobileOpen}
+        onToggleMore={() => setMobileOpen((curr) => !curr)}
+        onOpenQuickAdd={() => {
+          setOpenMenu(null);
+          setMobileOpen(false);
+          setQuickAddOpen(true);
+        }}
+      />
+
+      <MobileMoreSheet
+        open={mobileOpen}
+        onClose={closeMobile}
+        moduleGroups={moduleGroups}
+        planName={planName}
+        settingsRoute={String(settingsMeta.route || "/settings")}
+        complaintsEnabled={complaintsEnabled}
+        aiEnabled={isEnabled("ai_assistant")}
+        feedbackUrl={FEEDBACK_FORM_URL}
+        onOpenModal={handleOpenPlatformModal}
+        onOpenBulkImport={() => setBulkImportOpen(true)}
+        onOpenReport={() => openReport({ targetType: "header" })}
+        onSignOut={() => void handleSignOut()}
+      />
       <Suspense fallback={null}>
         {lifestyleOpen && (
           <LifestyleSimulatorModal open={lifestyleOpen} onClose={() => setLifestyleOpen(false)} />

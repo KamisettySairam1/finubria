@@ -11,7 +11,7 @@ type RouteSeo = {
 const SITE_URL = "https://dhansetu.amplify.app";
 
 const DEFAULT_SEO: RouteSeo = {
-  title: "DhanSetu | Personal Finance, Smart Loans & Recovery",
+  title: "Finubria | Personal Finance, Smart Loans & Recovery",
   description:
     "Track monthly cash flow vs. net worth, model floating-rate bank loans, protect financial records with encryption, and decide smarter with live AI.",
   robots: "noindex, nofollow",
@@ -20,94 +20,94 @@ const DEFAULT_SEO: RouteSeo = {
 
 const ROUTE_SEO: Record<string, RouteSeo> = {
   "/": {
-    title: "DhanSetu | Your Money. Your Trust. Your Control.",
+    title: "Finubria | Your Money. Your Trust. Your Control.",
     description:
-      "DhanSetu makes personal finance simple, transparent, and secure with cash-flow clarity, smart loans, reminders, and AI.",
+      "Finubria makes personal finance simple, transparent, and secure with cash-flow clarity, smart loans, reminders, and AI.",
     robots: "index, follow",
     canonicalPath: "/",
   },
   "/login": {
-    title: "Sign In | DhanSetu — Personal Finance & Smart Loans",
+    title: "Sign In | Finubria — Personal Finance & Smart Loans",
     description:
-      "Sign in securely to DhanSetu using password or Google Sign-In to manage your personal finance, loans, and reminders.",
+      "Sign in securely to Finubria using password or Google Sign-In to manage your personal finance, loans, and reminders.",
     robots: "index, follow",
     canonicalPath: "/login",
   },
   "/register": {
-    title: "Create Account | DhanSetu — Free Personal Finance Beta",
+    title: "Create Account | Finubria — Free Personal Finance Beta",
     description:
-      "Join DhanSetu for free to track cash flow, floating-rate loans, encrypted receipts, reminders, and multi-language finance insights.",
+      "Join Finubria for free to track cash flow, floating-rate loans, encrypted receipts, reminders, and multi-language finance insights.",
     robots: "index, follow",
     canonicalPath: "/register",
   },
   "/overview": {
-    title: "Overview | DhanSetu",
+    title: "Overview | Finubria",
     description: "Monthly & yearly cash flow clearly separated from all-time net worth.",
     robots: "noindex, nofollow",
     canonicalPath: "/overview",
   },
   "/transactions": {
-    title: "Transactions | DhanSetu",
+    title: "Transactions | Finubria",
     description: "Track income, expenses, receipts, approvals, and CSV/PDF exports.",
     robots: "noindex, nofollow",
     canonicalPath: "/transactions",
   },
   "/finance": {
-    title: "Personal Finance | DhanSetu",
+    title: "Personal Finance | Finubria",
     description: "Manage budgets, investments, savings, goals, and exports.",
     robots: "noindex, nofollow",
     canonicalPath: "/finance",
   },
   "/loans": {
-    title: "Loans & Shock Test | DhanSetu",
+    title: "Loans & Shock Test | Finubria",
     description: "Track borrowed bank loans, lent receivables, and floating-rate EMI impact.",
     robots: "noindex, nofollow",
     canonicalPath: "/loans",
   },
   "/recovery": {
-    title: "Recovery | DhanSetu",
+    title: "Recovery | Finubria",
     description: "Structured lending recovery workflows and agent agreements.",
     robots: "noindex, nofollow",
     canonicalPath: "/recovery",
   },
   "/community": {
-    title: "Community | DhanSetu",
-    description: "Connect with verified DhanSetu members on finance and lending topics.",
+    title: "Community | Finubria",
+    description: "Connect with verified Finubria members on finance and lending topics.",
     robots: "noindex, nofollow",
     canonicalPath: "/community",
   },
   "/messages": {
-    title: "Messages | DhanSetu",
-    description: "Encrypted peer-to-peer messages inside DhanSetu.",
+    title: "Messages | Finubria",
+    description: "Encrypted peer-to-peer messages inside Finubria.",
     robots: "noindex, nofollow",
     canonicalPath: "/messages",
   },
   "/groups": {
-    title: "Groups | DhanSetu",
+    title: "Groups | Finubria",
     description: "Shared finance groups and coordinated tracking.",
     robots: "noindex, nofollow",
     canonicalPath: "/groups",
   },
   "/reminders": {
-    title: "Reminders | DhanSetu",
+    title: "Reminders | Finubria",
     description: "Email and WhatsApp payment reminders for yourself or others.",
     robots: "noindex, nofollow",
     canonicalPath: "/reminders",
   },
   "/reports": {
-    title: "Reports | DhanSetu",
+    title: "Reports | Finubria",
     description: "Downloadable financial insights, trends, CSV and PDF statements.",
     robots: "noindex, nofollow",
     canonicalPath: "/reports",
   },
   "/settings": {
-    title: "Account Preferences | DhanSetu",
+    title: "Account Preferences | Finubria",
     description: "Profile, KYC verification, security, language, currency, and theme.",
     robots: "noindex, nofollow",
     canonicalPath: "/settings",
   },
   "/blogs": {
-    title: "Finance Pulse Blogs | DhanSetu Pro Insights",
+    title: "Finance Pulse Blogs | Finubria Pro Insights",
     description: "Daily inflation, GST, tax & RBI policy updates explained with plain wallet impact.",
     robots: "noindex, nofollow",
     canonicalPath: "/blogs",

@@ -62,7 +62,7 @@ def translate_text_via_llm(text: str, target_lang: str, source_lang: str = "en")
                     {
                         "text": (
                             f"Translate the user's {source_name} text into natural, clear {target_name}. "
-                            "Preserve currency symbols (₹, $, €), numbers, dates, and product name 'DhanSetu'. "
+                            "Preserve currency symbols (₹, $, €), numbers, dates, and product name 'Finubria'. "
                             "Return ONLY the translated text with no quotes or explanation."
                         )
                     }

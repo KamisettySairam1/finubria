@@ -1,4 +1,4 @@
-# DhanSetu robots.txt
+# Finubria robots.txt
 User-agent: *
 Allow: /
 Allow: /login

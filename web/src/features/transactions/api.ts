@@ -157,7 +157,7 @@ export async function downloadImportTemplate(format: "csv" | "xlsx"): Promise<vo
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `dhansetu-transactions-template.${format}`;
+  a.download = `finubria-transactions-template.${format}`;
   document.body.appendChild(a);
   a.click();
   a.remove();

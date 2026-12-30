@@ -87,7 +87,7 @@ export function GlobalSearchModal({ open, onClose, onOpenModal }: Props) {
         id: "act-about",
         category: "App Info",
         icon: "ℹ",
-        title: t("profile.about", "About DhanSetu"),
+        title: t("profile.about", "About Finubria"),
         snippet: "Who we are, mission & Yukti Genesis partnership",
         action_type: "modal",
         target: "about",
@@ -369,7 +369,7 @@ export function GlobalSearchModal({ open, onClose, onOpenModal }: Props) {
             <div className="gs-hint-bar">{t("search.hint", "Try: logout, about, terms, FAQ, dark mode, calculator, loan")}</div>
           )}
 
-          {loading && <div className="gs-state">Searching DhanSetu…</div>}
+          {loading && <div className="gs-state">Searching Finubria…</div>}
 
           {!loading && combinedResults.length === 0 && (
             <div className="gs-state">{t("search.noResults", "No matching results found")}</div>

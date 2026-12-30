@@ -355,12 +355,12 @@ export function QuickAddModal({ open, onClose, onOpenBulkImport, initialIntent =
               ⚡ QUICK ADD {activeMeta ? `· → ${activeMeta.destination.toUpperCase()}` : ""}
             </span>
             <h2 id="qa-title">
-              {activeMeta ? activeMeta.title : "Which page are you adding to?"}
+              {activeMeta ? activeMeta.title : "What would you like to add?"}
             </h2>
             <p>
               {activeMeta
                 ? `Saves directly into ${activeMeta.destination} and updates Overview live.`
-                : "Add any transaction, loan, asset, budget, goal, reminder, or bulk statement from one calm place."}
+                : "Choose a category below — saves to the right section and updates Overview live."}
             </p>
           </div>
           <button className="icon-close-button" type="button" aria-label="Close" onClick={resetAndClose}>

@@ -49,10 +49,10 @@ declare global {
 const copy = {
   login: {
     eyebrow: "WELCOME BACK",
-    title: "Sign in to DhanSetu",
+    title: "Sign in to Finubria",
     description: "Access your personal finances securely.",
     submit: "Sign in",
-    switchText: "New to DhanSetu?",
+    switchText: "New to Finubria?",
     switchLabel: "Create an account",
     switchPath: "/register",
   },
@@ -106,8 +106,7 @@ export function AccessPage({ mode }: AccessPageProps) {
   const { showAlert } = useCustomAlert();
   const { getMeta, isEnabled } = useFeatureConfig();
   const brandMeta = getMeta("brand");
-  const brandName = String(brandMeta.display_name || "DhanSetu");
-  const brandMark = String(brandMeta.mark || brandName.slice(0, 1).toUpperCase() || "D");
+  const brandName = String(brandMeta.display_name || "Finubria");
   const googleAuthEnabled = isEnabled("google_auth");
   const googleAuthLabel = String(getMeta("google_auth").display_name || "Continue with Google");
   const [authView, setAuthView] = useState<"default" | "forgot" | "change">("default");
@@ -401,7 +400,7 @@ export function AccessPage({ mode }: AccessPageProps) {
           email_otp: signupOtp.trim() || undefined,
           accepted_terms: true,
         });
-        showAlert("Account created successfully! Welcome to DhanSetu.", "success");
+        showAlert("Account created successfully! Welcome to Finubria.", "success");
       }
       const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
       navigate(redirectTo, { replace: true });
@@ -661,7 +660,7 @@ export function AccessPage({ mode }: AccessPageProps) {
       <div className="ds-auth-shell">
         <section className="access-card ds-fade-up ds-auth-card ds-auth-twilight-card">
         <Link className="brand access-brand" to="/overview">
-          <span className="brand-mark ds-brand-glow">{brandMark}</span>
+          <img className="brand-mark brand-logo-img ds-brand-glow" src="/finubria-logo.svg" alt="" width={40} height={40} />
           <span>{brandName}</span>
         </Link>
         <div key={`${mode}-${authView}-${forgotStep}`} className="ds-form-step-enter">

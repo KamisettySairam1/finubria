@@ -100,7 +100,7 @@ class BlogListView(APIView):
             body=body,
             wallet_impact=request.data.get("wallet_impact") or [],
             action_tips=request.data.get("action_tips") or [],
-            source_name=(request.data.get("source_name") or "DhanSetu Research").strip()[:100],
+            source_name=(request.data.get("source_name") or "Finubria Research").strip()[:100],
             effective_date=request.data.get("effective_date") or None,
             is_pro_only=bool(request.data.get("is_pro_only", True)),
             is_published=True,

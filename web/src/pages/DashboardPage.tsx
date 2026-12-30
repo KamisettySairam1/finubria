@@ -322,11 +322,11 @@ export function DashboardPage() {
             </button>
             <Link className="secondary-button" to="/reports">Reports</Link>
             <button
-              className="primary-button"
+              className="primary-button ov-primary-add-btn"
               type="button"
               onClick={() => setQuickAddOpen(true)}
             >
-              <span aria-hidden="true">+</span> Add anything
+              <span aria-hidden="true">+</span> Add
             </button>
           </div>
         </div>
@@ -582,8 +582,8 @@ export function DashboardPage() {
           </div>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <ExportButtons
-              filename={`dhansetu-overview-${period}`}
-              title={`DhanSetu Overview (${periodLabel})`}
+              filename={`finubria-overview-${period}`}
+              title={`Finubria Overview (${periodLabel})`}
               subtitle={`Net Worth: ${summary ? formatMoney(String(netPositionNum)) : "—"}`}
               columns={[
                 { header: "Date", value: (t) => t.transaction_date },

@@ -254,7 +254,7 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
         )
         if target is None:
             raise serializers.ValidationError(
-                "No active DhanSetu user was found with that username."
+                "No active Finubria user was found with that username."
             )
         if request and target.id == request.user.id:
             raise serializers.ValidationError(

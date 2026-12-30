@@ -27,7 +27,7 @@ class FinanceBlogPost(models.Model):
     body = models.TextField()
     wallet_impact = models.JSONField(default=list, blank=True)  # ["Vegetables may rise 6-8%", ...]
     action_tips = models.JSONField(default=list, blank=True)  # ["Shift discretionary spend...", ...]
-    source_name = models.CharField(max_length=100, blank=True, default="DhanSetu Research")
+    source_name = models.CharField(max_length=100, blank=True, default="Finubria Research")
     effective_date = models.DateField(null=True, blank=True)
     is_pro_only = models.BooleanField(default=True)
     is_published = models.BooleanField(default=True)

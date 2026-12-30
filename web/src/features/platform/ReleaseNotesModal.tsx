@@ -63,7 +63,7 @@ export function ReleaseNotesModal({ open, onClose, highlightVersion }: Props) {
         <div className="ds-platform-header">
           <div>
             <span className="ds-platform-eyebrow">🚀 UPDATES</span>
-            <h2 id="rn-modal-title">{t("release.title", "What's New in DhanSetu")}</h2>
+            <h2 id="rn-modal-title">{t("release.title", "What's New in Finubria")}</h2>
             <p>{t("release.subtitle", "Release notes loaded live from database.")}</p>
           </div>
           <button
@@ -137,7 +137,7 @@ export function ReleaseNotesModal({ open, onClose, highlightVersion }: Props) {
 
         <div className="ds-platform-footer">
           <span className="ds-platform-foot-note">
-            {items[0] ? `Current release: ${items[0].version}` : "DhanSetu"}
+            {items[0] ? `Current release: ${items[0].version}` : "Finubria"}
           </span>
           <button type="button" className="primary-button" onClick={onClose}>
             {t("common.close", "Close")}

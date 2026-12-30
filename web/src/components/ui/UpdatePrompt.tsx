@@ -203,7 +203,7 @@ export function UpdatePrompt() {
         </div>
         <div className="ds-modal-body">
           <p className="update-prompt-message" id="update-prompt-desc">
-            A new version of DhanSetu has been deployed. Refresh to see the latest changes, or click Continue to keep working without reloading.
+            A new version of Finubria has been deployed. Refresh to see the latest changes, or click Continue to keep working without reloading.
           </p>
         </div>
         <div className="ds-modal-footer">

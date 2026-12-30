@@ -439,7 +439,7 @@ export function TransactionsPage() {
           <div className="panel-heading data-panel-heading">
             <div>
               <h2>Pending approvals ({pendingIncoming.length})</h2>
-              <p>Another member recorded a shared transaction with you. Confirm or reject it inside DhanSetu with comments.</p>
+              <p>Another member recorded a shared transaction with you. Confirm or reject it inside Finubria with comments.</p>
             </div>
           </div>
           <div className="approval-cards">
@@ -662,7 +662,7 @@ export function TransactionsPage() {
                 <FormField
                   id="transaction-counterparty"
                   label="Counterparty username (optional)"
-                  tooltip="Enter another DhanSetu username to require mutual in-app approval with comments before counting in totals."
+                  tooltip="Enter another Finubria username to require mutual in-app approval with comments before counting in totals."
                   placeholder="e.g. aarav_sharma"
                   value={form.counterparty_username ?? ""}
                   maxLength={150}
@@ -720,7 +720,7 @@ export function TransactionsPage() {
                 />
               )}
               <span className="password-guidance" style={{ marginTop: 2 }}>
-                Stored encrypted in DhanSetu (max 2.5 MB, JPEG/PNG/WebP) — safe across restarts and ready for future cloud storage.
+                Stored encrypted in Finubria (max 2.5 MB, JPEG/PNG/WebP) — safe across restarts and ready for future cloud storage.
               </span>
             </div>
           </FormPanel>
@@ -788,7 +788,7 @@ export function TransactionsPage() {
         <div className="panel-heading data-panel-heading">
           <div><h2>All transactions</h2><p>{visibleTransactions.length} of {transactions.length} recorded</p></div>
           <ExportButtons
-            filename="dhansetu-transactions"
+            filename="finubria-transactions"
             title="Transactions Ledger"
             columns={[
               { header: "Date", value: (t) => t.transaction_date },

@@ -317,7 +317,7 @@ export function RemindersPage() {
             <p>{dueCount} due · {upcomingCount} upcoming · {currentReminders.length - dueCount - upcomingCount} completed</p>
           </div>
           <ExportButtons
-            filename="dhansetu-reminders"
+            filename="finubria-reminders"
             title="Reminders List"
             columns={[
               { header: "Title", value: (r) => r.title },
@@ -437,10 +437,10 @@ export function RemindersPage() {
         defaultRecipientType={notifyTarget?.recipient_type ?? "self"}
         defaultEmail={notifyTarget?.recipient_email || profile?.email || ""}
         defaultPhone={notifyTarget?.recipient_phone || profile?.mobile_number || ""}
-        defaultSubject={notifyTarget ? `DhanSetu Reminder: ${notifyTarget.title}` : ""}
+        defaultSubject={notifyTarget ? `Finubria Reminder: ${notifyTarget.title}` : ""}
         defaultMessage={
           notifyTarget
-            ? `Reminder from DhanSetu: ${notifyTarget.title}\nDue: ${formatDueAt(notifyTarget.due_at)}${notifyTarget.notes ? `\nNotes: ${notifyTarget.notes}` : ""}`
+            ? `Reminder from Finubria: ${notifyTarget.title}\nDue: ${formatDueAt(notifyTarget.due_at)}${notifyTarget.notes ? `\nNotes: ${notifyTarget.notes}` : ""}`
             : ""
         }
       />

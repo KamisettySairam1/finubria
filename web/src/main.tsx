@@ -6,6 +6,7 @@ import "./styles/layout.css";
 import "./styles/dashboard.css";
 import "./styles/features.css";
 import "./styles/fuse-layout.css";
+import "./styles/mobile-nav.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

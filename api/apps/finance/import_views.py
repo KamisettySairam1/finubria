@@ -32,14 +32,14 @@ class TransactionImportTemplateView(APIView):
         if fmt == "csv":
             data = build_csv_template()
             resp = HttpResponse(data, content_type="text/csv; charset=utf-8")
-            resp["Content-Disposition"] = 'attachment; filename="dhansetu-transactions-template.csv"'
+            resp["Content-Disposition"] = 'attachment; filename="finubria-transactions-template.csv"'
             return resp
         data = build_xlsx_template(currency)
         resp = HttpResponse(
             data,
             content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
-        resp["Content-Disposition"] = 'attachment; filename="dhansetu-transactions-template.xlsx"'
+        resp["Content-Disposition"] = 'attachment; filename="finubria-transactions-template.xlsx"'
         return resp
 
 

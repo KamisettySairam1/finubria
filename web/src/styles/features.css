@@ -1856,9 +1856,14 @@ body[data-theme="dark"] .access-page.ds-auth-twilight .access-card.ds-auth-twili
   color: #f3f7ff;
 }
 
-.access-page.ds-auth-twilight .brand-mark {
-  background: linear-gradient(135deg, #2e6fe6 0%, #1d8aa3 100%);
-  box-shadow: 0 6px 18px rgba(38, 118, 214, 0.35);
+.access-page.ds-auth-twilight .brand-mark.brand-logo-img {
+  width: 42px;
+  height: 42px;
+  padding: 3px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #132644 0%, #0d1b30 100%);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  box-shadow: 0 8px 22px rgba(16, 185, 129, 0.28);
 }
 
 .access-page.ds-auth-twilight .eyebrow {

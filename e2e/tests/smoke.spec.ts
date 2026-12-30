@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("DhanSetu public auth, SEO & responsive smoke checks", () => {
+test.describe("Finubria public auth, SEO & responsive smoke checks", () => {
   test("login screen renders twilight theme with SEO meta & zero horizontal overflow", async ({ page }) => {
     await page.goto("/login");
     await expect(page.locator("main.ds-auth-twilight")).toBeVisible();
@@ -9,7 +9,7 @@ test.describe("DhanSetu public auth, SEO & responsive smoke checks", () => {
     await expect(page.locator("#password")).toBeVisible();
 
     // SEO metadata assertions
-    await expect(page).toHaveTitle(/DhanSetu/i);
+    await expect(page).toHaveTitle(/Finubria/i);
     const robots = await page.locator('meta[name="robots"]').getAttribute("content");
     expect(robots).toContain("index");
     const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
@@ -56,7 +56,7 @@ test.describe("DhanSetu public auth, SEO & responsive smoke checks", () => {
   });
 });
 
-test.describe("DhanSetu full authenticated feature suite", () => {
+test.describe("Finubria full authenticated feature suite", () => {
   test.skip(
     !process.env.TEST_USERNAME || !process.env.TEST_PASSWORD,
     "Provide TEST_USERNAME and TEST_PASSWORD to run authenticated tests.",
@@ -109,12 +109,14 @@ test.describe("DhanSetu full authenticated feature suite", () => {
 
   test("universal Quick Add Hub (+ Add) opens & shows all 8 intents + bulk import", async ({ page, isMobile }) => {
     if (isMobile) {
-      await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
-      await page.getByRole("button", { name: /Quick Add Anything/i }).click();
+      await expect(page.locator(".mbn-bar")).toBeVisible();
+      await expect(page.locator(".ov-primary-add-btn")).toBeHidden();
+      await page.locator(".mbn-add-btn").click();
     } else {
+      await expect(page.locator(".mbn-bar")).toBeHidden();
       await page.getByRole("button", { name: /Quick Add transaction/i }).click();
     }
-    const dialog = page.getByRole("dialog", { name: /Which page are you adding to\?/i });
+    const dialog = page.getByRole("dialog", { name: /What would you like to add\?/i });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: /Expense \/ Bill/i })).toBeVisible();
     await expect(dialog.getByRole("button", { name: /Income \/ Bonus/i })).toBeVisible();
@@ -157,14 +159,14 @@ test.describe("DhanSetu full authenticated feature suite", () => {
   test("profile platform suite: Release Notes, FAQs, About, Terms & Hybrid i18n", async ({ page, isMobile }) => {
     // Quick 2x2 App Info tiles: Updates (Release Notes), About, Terms, FAQs
     if (isMobile) {
-      await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
-      await page.locator(".fuse-mobile-menu").getByRole("button", { name: /Release Notes|Updates/i }).click();
+      await page.getByRole("button", { name: /^More$|More menu/i }).click();
+      await page.locator(".mbn-sheet").getByRole("button", { name: /Updates|Release Notes/i }).click();
     } else {
       await page.locator(".header-profile-btn").click();
-      await page.getByRole("menuitem", { name: /Release Notes|Updates/i }).click();
+      await page.getByRole("menuitem", { name: /Updates|Release Notes/i }).click();
     }
-    await expect(page.getByRole("dialog", { name: /What's New in DhanSetu/i })).toBeVisible();
-    await expect(page.locator(".rn-version-pill").first()).toContainText(/v1\./);
+    await expect(page.getByRole("dialog", { name: /What's New in Finubria/i })).toBeVisible();
+    await expect(page.locator(".rn-version-pill").first()).toContainText(/v1\./, { timeout: 15_000 });
     await page.keyboard.press("Escape");
 
     // Verify preference-only language PATCH succeeds WITHOUT requiring PAN (bug fix regression test)
@@ -181,63 +183,58 @@ test.describe("DhanSetu full authenticated feature suite", () => {
     });
     expect(langPatchStatus).toBe(200);
 
-    // About DhanSetu (DB-driven + Yukti Genesis)
+    // About Finubria (DB-driven + Yukti Genesis)
     if (isMobile) {
-      await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
-      await page.getByRole("button", { name: /About DhanSetu/i }).click();
+      await page.getByRole("button", { name: /^More$|More menu/i }).click();
+      await page.locator(".mbn-sheet").getByRole("button", { name: /About/i }).click();
     } else {
       await page.locator(".header-profile-btn").click();
-      await page.getByRole("menuitem", { name: /About DhanSetu/i }).click();
+      await page.getByRole("menuitem", { name: /About/i }).click();
     }
-    await expect(page.getByRole("dialog", { name: /About DhanSetu/i })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: /About Finubria/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /Yukti Genesis/i })).toBeVisible();
     await page.keyboard.press("Escape");
 
     // Terms & Conditions
     if (isMobile) {
-      await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
-      await page.getByRole("button", { name: /Terms & Conditions/i }).click();
+      await page.getByRole("button", { name: /^More$|More menu/i }).click();
+      await page.locator(".mbn-sheet").getByRole("button", { name: /Terms/i }).click();
     } else {
       await page.locator(".header-profile-btn").click();
-      await page.getByRole("menuitem", { name: /Terms & Conditions/i }).click();
+      await page.getByRole("menuitem", { name: /Terms/i }).click();
     }
     await expect(page.getByRole("dialog", { name: /Terms & Conditions/i })).toBeVisible();
     await page.keyboard.press("Escape");
 
     // FAQs
     if (isMobile) {
-      await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
-      await page.getByRole("button", { name: /FAQs & Help/i }).click();
+      await page.getByRole("button", { name: /^More$|More menu/i }).click();
+      await page.locator(".mbn-sheet").getByRole("button", { name: /FAQs/i }).click();
     } else {
       await page.locator(".header-profile-btn").click();
-      await page.getByRole("menuitem", { name: /FAQs & Help/i }).click();
+      await page.getByRole("menuitem", { name: /FAQs/i }).click();
     }
     await expect(page.getByRole("dialog", { name: /Frequently Asked Questions/i })).toBeVisible();
     await page.keyboard.press("Escape");
 
     // Instant Hybrid i18n switch (HI -> back to EN)
     if (isMobile) {
-      await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
-      await page.locator(".profile-lang-pill", { hasText: "HI" }).click();
-      await expect(page.getByRole("button", { name: /रिलीज़ नोट्स/i })).toBeVisible();
-      await page.locator(".profile-lang-pill", { hasText: "EN" }).click();
+      await page.getByRole("button", { name: /^More$|More menu/i }).click();
+      await page.locator(".mbn-sheet .profile-lang-pill", { hasText: "HI" }).click();
+      await expect(page.locator(".mbn-sheet").getByRole("button", { name: /अपडेट्स|रिलीज़ नोट्स/i })).toBeVisible();
+      await page.locator(".mbn-sheet .profile-lang-pill", { hasText: "EN" }).click();
       await page.keyboard.press("Escape");
     } else {
       await page.locator(".header-profile-btn").click();
       await page.locator(".profile-lang-pill", { hasText: "HI" }).click();
-      await expect(page.getByRole("menuitem", { name: /रिलीज़ नोट्स/i })).toBeVisible();
+      await expect(page.getByRole("menuitem", { name: /अपडेट्स|रिलीज़ नोट्स/i })).toBeVisible();
       await page.locator(".profile-lang-pill", { hasText: "EN" }).click();
       await page.keyboard.press("Escape");
     }
   });
 
-  test("global search (Ctrl+K) navigates to Settings & highlights Sign out", async ({ page, isMobile }) => {
-    if (isMobile) {
-      await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
-      await page.locator(".fuse-mobile-menu").getByRole("button", { name: /Global Search/i }).click();
-    } else {
-      await page.getByRole("button", { name: "Global Search", exact: true }).click();
-    }
+  test("global search (Ctrl+K) navigates to Settings & highlights Sign out", async ({ page }) => {
+    await page.getByRole("button", { name: "Global Search", exact: true }).click();
     const gsDialog = page.getByRole("dialog", { name: /Global Search/i });
     await expect(gsDialog).toBeVisible();
     await gsDialog.locator(".gs-input").fill("logout");
@@ -250,8 +247,8 @@ test.describe("DhanSetu full authenticated feature suite", () => {
 
   test("subscription plans modal shows Free/Plus/Pro limits & community loads cleanly", async ({ page, isMobile }) => {
     if (isMobile) {
-      await page.getByRole("button", { name: /Toggle navigation menu/i }).click();
-      await page.getByRole("button", { name: /Subscription & Plans/i }).click();
+      await page.getByRole("button", { name: /^More$|More menu/i }).click();
+      await page.locator(".mbn-sheet").getByRole("button", { name: /Subscription & Plans/i }).click();
     } else {
       await page.locator(".header-profile-btn").click();
       await page.getByRole("menuitem", { name: /Subscription & Plans/i }).click();
