@@ -211,7 +211,7 @@ export function FinanceRecordManager<
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <ExportButtons<RecordType>
-            filename={`dhansetu-${recordLabel.toLowerCase().replace(/\s+/g, "-")}`}
+            filename={`finubria-${recordLabel.toLowerCase().replace(/\s+/g, "-")}`}
             title={title}
             subtitle={description}
             columns={columns.map((col) => ({

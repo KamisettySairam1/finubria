@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.resolve(__dirname, "..", "dist");
 const indexFile = path.join(distDir, "index.html");
-const SITE_URL = "https://dhansetu.amplify.app";
+const SITE_URL = "https://finubria.amplify.app";
 
 const SPA_ROUTES = [
   "login",

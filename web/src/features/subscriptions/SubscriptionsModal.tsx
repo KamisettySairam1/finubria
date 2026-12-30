@@ -57,7 +57,7 @@ export function SubscriptionsModal({ open, onClose }: Props) {
         const res = await switchPlan(plan.slug, csrfToken);
         setCurrentSlug(res.plan.slug);
         showAlert(res.detail, "success");
-        window.dispatchEvent(new CustomEvent("dhansetu:sync-tick"));
+        window.dispatchEvent(new CustomEvent("app:sync-tick"));
       }
     } catch (err: unknown) {
       const msg =

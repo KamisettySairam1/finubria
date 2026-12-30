@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useSession } from "../../app/SessionContext";
+import { useI18n } from "../../i18n/I18nContext";
 import { useCustomAlert } from "./CustomAlertService";
 import { MoneyField } from "./FormField";
 import { useModalScrollLock } from "./useModalScrollLock";
@@ -69,6 +70,7 @@ const MONTH_PRESETS = [6, 12, 24, 36, 60, 120, 240];
 
 export function QuickAddModal({ open, onClose, onOpenBulkImport, initialIntent = null }: Props) {
   const { csrfToken, user } = useSession();
+  const { t } = useI18n();
   const { showAlert } = useCustomAlert();
   const today = new Date().toISOString().slice(0, 10);
   const currentMonth = today.slice(0, 7);
@@ -329,7 +331,7 @@ export function QuickAddModal({ open, onClose, onOpenBulkImport, initialIntent =
         );
         showAlert("Reminder scheduled.", "success");
       }
-      window.dispatchEvent(new CustomEvent("dhansetu:sync-tick"));
+      window.dispatchEvent(new CustomEvent("app:sync-tick"));
       resetAndClose();
     } catch (err) {
       showAlert(err instanceof Error ? err.message : "Could not save entry.", "error");
@@ -352,18 +354,18 @@ export function QuickAddModal({ open, onClose, onOpenBulkImport, initialIntent =
         <div className="ds-platform-header">
           <div>
             <span className="ds-platform-eyebrow">
-              ⚡ QUICK ADD {activeMeta ? `· → ${activeMeta.destination.toUpperCase()}` : ""}
+              ⚡ {t("qa.eyebrow", "QUICK ADD")} {activeMeta ? `· → ${activeMeta.destination.toUpperCase()}` : ""}
             </span>
             <h2 id="qa-title">
-              {activeMeta ? activeMeta.title : "What would you like to add?"}
+              {activeMeta ? t(`qa.${activeMeta.id}`, activeMeta.title) : t("qa.title", "What would you like to add?")}
             </h2>
             <p>
               {activeMeta
                 ? `Saves directly into ${activeMeta.destination} and updates Overview live.`
-                : "Choose a category below — saves to the right section and updates Overview live."}
+                : t("qa.subtitle", "Choose a category below — saves to the right section and updates Overview live.")}
             </p>
           </div>
-          <button className="icon-close-button" type="button" aria-label="Close" onClick={resetAndClose}>
+          <button className="icon-close-button" type="button" aria-label={t("common.close", "Close")} onClick={resetAndClose}>
             ×
           </button>
         </div>
@@ -381,8 +383,8 @@ export function QuickAddModal({ open, onClose, onOpenBulkImport, initialIntent =
                   >
                     <span className="qa-intent-icon" aria-hidden="true">{item.icon}</span>
                     <div>
-                      <strong>{item.title}</strong>
-                      <span>{item.desc}</span>
+                      <strong>{t(`qa.${item.id}`, item.title)}</strong>
+                      <span>{t(`qa.${item.id}Desc`, item.desc)}</span>
                       <small className="qa-dest-chip">{item.destination}</small>
                     </div>
                   </button>
@@ -399,8 +401,8 @@ export function QuickAddModal({ open, onClose, onOpenBulkImport, initialIntent =
                 >
                   <span aria-hidden="true">📄</span>
                   <div>
-                    <strong>Bulk Import from PDF, Excel (.xlsx), or CSV</strong>
-                    <span>Upload SBI/HDFC/ICICI EMI statements or download our validated template.</span>
+                    <strong>{t("qa.bulkTitle", "Bulk Import from PDF, Excel (.xlsx), or CSV")}</strong>
+                    <span>{t("qa.bulkDesc", "Upload SBI/HDFC/ICICI EMI statements or download our validated template.")}</span>
                   </div>
                   <span aria-hidden="true">→</span>
                 </button>
@@ -417,7 +419,7 @@ export function QuickAddModal({ open, onClose, onOpenBulkImport, initialIntent =
             >
               <div className="qa-step-bar">
                 <button type="button" className="ls-chip" onClick={() => setIntent(null)}>
-                  ← All options
+                  {t("qa.allOptions", "← All options")}
                 </button>
                 <span className="qa-dest-badge">→ {activeMeta?.destination}</span>
               </div>

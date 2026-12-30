@@ -5,6 +5,7 @@ import { useFeatureConfig } from "../../app/FeatureConfigContext";
 import { useSession } from "../../app/SessionContext";
 import { useTheme } from "../../app/ThemeContext";
 import { LANGUAGE_OPTIONS, useI18n } from "../../i18n/I18nContext";
+import { useConfirmDialog } from "../ui/ConfirmDialogService";
 import { useModalScrollLock } from "../ui/useModalScrollLock";
 import { AppTooltip } from "../ui/Tooltip";
 import { useReport } from "../../features/complaints/ReportModal";
@@ -78,6 +79,7 @@ export function HeaderNav() {
   const { features, isEnabled, getMeta, getLabel } = useFeatureConfig();
   const { theme, toggleTheme } = useTheme();
   const { language, setLanguage, t } = useI18n();
+  const { confirm } = useConfirmDialog();
   const { openReport } = useReport();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -110,10 +112,10 @@ export function HeaderNav() {
       );
     };
     loadPlan();
-    window.addEventListener("dhansetu:sync-tick", loadPlan);
+    window.addEventListener("app:sync-tick", loadPlan);
     return () => {
       active = false;
-      window.removeEventListener("dhansetu:sync-tick", loadPlan);
+      window.removeEventListener("app:sync-tick", loadPlan);
     };
   }, [user]);
 
@@ -158,9 +160,9 @@ export function HeaderNav() {
   }, []);
 
   const brandMeta = getMeta("brand");
-  const brandName = String(brandMeta.display_name || "Finubria");
+  const brandName = t("brand.name", String(brandMeta.display_name || "Finubria"));
   const overviewMeta = getMeta("overview");
-  const overviewLabel = getLabel("overview", "Overview");
+  const overviewLabel = t("nav.overview", getLabel("overview", "Overview"));
   const overviewRoute = String(overviewMeta.route || "/overview");
   const overviewIcon = String(overviewMeta.icon || "⌂");
   const settingsMeta = getMeta("settings");
@@ -184,17 +186,20 @@ export function HeaderNav() {
       const existing = groups.get(groupId);
       const navItem: NavEntry = {
         key: entry.feature_key,
-        label: String(entry.config.display_name || entry.feature_key),
+        label: t(`nav.item.${entry.feature_key}`, String(entry.config.display_name || entry.feature_key)),
         to: String(entry.config.route),
         icon: String(entry.config.icon || "•"),
-        description: String(entry.config.description || ""),
+        description: t(`nav.item.${entry.feature_key}Desc`, String(entry.config.description || "")),
       };
       if (existing) {
         existing.items.push(navItem);
       } else {
         groups.set(groupId, {
           id: groupId,
-          label: String(entry.config.module_label || DEFAULT_MODULE_LABELS[groupId] || groupId),
+          label: t(
+            `nav.${groupId}`,
+            String(entry.config.module_label || DEFAULT_MODULE_LABELS[groupId] || groupId),
+          ),
           icon: String(entry.config.module_icon || DEFAULT_MODULE_ICONS[groupId] || "•"),
           order: MODULE_ORDER.indexOf(groupId),
           items: [navItem],
@@ -203,7 +208,7 @@ export function HeaderNav() {
     }
 
     return Array.from(groups.values()).sort((a, b) => a.order - b.order);
-  }, [features]);
+  }, [features, t]);
 
   useEffect(() => {
     setOpenMenu(null);
@@ -221,6 +226,15 @@ export function HeaderNav() {
   }, []);
 
   async function handleSignOut() {
+    setOpenMenu(null);
+    setMobileOpen(false);
+    const ok = await confirm({
+      title: t("profile.signOut", "Sign out"),
+      message: "Are you sure you want to sign out of this device?",
+      confirmLabel: t("profile.signOut", "Sign out"),
+      cancelLabel: t("common.cancel", "Cancel"),
+    });
+    if (!ok) return;
     try {
       await logout();
       navigate("/login", { replace: true });
@@ -310,7 +324,7 @@ export function HeaderNav() {
             }}
           >
             <span aria-hidden="true">+</span>
-            <span className="header-quick-add-label">Add</span>
+            <span className="header-quick-add-label">{t("nav.add", "Add")}</span>
           </button>
         </AppTooltip>
 
@@ -330,6 +344,24 @@ export function HeaderNav() {
             </svg>
           </button>
         </AppTooltip>
+
+        <button
+          className="header-icon-btn header-theme-btn"
+          type="button"
+          aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+          title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+          onClick={toggleTheme}
+        >
+          {theme === "light" ? (
+            <SvgIcon aria-hidden="true" viewBox="0 0 24 24" style={{ width: 17, height: 17 }}>
+              <path d="M9.37 5.51c-.18.62-.28 1.3-.28 1.99 0 4.06 3.3 7.36 7.36 7.36.68 0 1.34-.09 1.97-.27-1.15 2.13-3.39 3.59-5.97 3.59-3.86 0-7-3.14-7-7 0-2.58 1.45-4.83 3.92-5.67zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10c4.92 0 9.02-3.56 9.84-8.25A7.5 7.5 0 0 1 12 2z" />
+            </SvgIcon>
+          ) : (
+            <SvgIcon aria-hidden="true" viewBox="0 0 24 24" style={{ width: 17, height: 17 }}>
+              <path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm-1-5h2v3h-2zm0 17h2v3h-2zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm10.61 10.61 1.41-1.41 2.12 2.12-1.41 1.41zM3.52 18.07l2.12-2.12 1.41 1.41-2.12 2.12zm10.61-10.61 2.12-2.12 1.41 1.41-2.12 2.12z" />
+            </SvgIcon>
+          )}
+        </button>
 
         <AppTooltip content={t("nav.lifestyleCheck", "Lifestyle Spend Check")} delayMs={600}>
           <button
@@ -351,24 +383,6 @@ export function HeaderNav() {
         </AppTooltip>
 
         {notificationsEnabled && <NotificationsMenu />}
-
-        <button
-          className="header-icon-btn header-theme-btn"
-          type="button"
-          aria-label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-          title={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
-          onClick={toggleTheme}
-        >
-          {theme === "light" ? (
-            <SvgIcon aria-hidden="true" viewBox="0 0 24 24" style={{ width: 17, height: 17 }}>
-              <path d="M9.37 5.51c-.18.62-.28 1.3-.28 1.99 0 4.06 3.3 7.36 7.36 7.36.68 0 1.34-.09 1.97-.27-1.15 2.13-3.39 3.59-5.97 3.59-3.86 0-7-3.14-7-7 0-2.58 1.45-4.83 3.92-5.67zM12 2C6.48 2 2 6.48 2 12s4.48 10 10 10c4.92 0 9.02-3.56 9.84-8.25A7.5 7.5 0 0 1 12 2z" />
-            </SvgIcon>
-          ) : (
-            <SvgIcon aria-hidden="true" viewBox="0 0 24 24" style={{ width: 17, height: 17 }}>
-              <path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm-1-5h2v3h-2zm0 17h2v3h-2zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm10.61 10.61 1.41-1.41 2.12 2.12-1.41 1.41zM3.52 18.07l2.12-2.12 1.41 1.41-2.12 2.12zm10.61-10.61 2.12-2.12 1.41 1.41-2.12 2.12z" />
-            </SvgIcon>
-          )}
-        </button>
 
         <div className="fuse-module-wrap">
           <button
@@ -428,9 +442,9 @@ export function HeaderNav() {
                   <span className="fuse-dropdown-icon" aria-hidden="true">💎</span>
                   <span className="fuse-dropdown-copy">
                     <strong>
-                      Subscription &amp; Plans <span className="menu-plan-pill">{planName}</span>
+                      {t("profile.subscriptions", "Subscription & Plans")} <span className="menu-plan-pill">{planName}</span>
                     </strong>
-                    <span>Free, Plus &amp; Pro limits</span>
+                    <span>{t("profile.subscriptionsDesc", "Free, Plus & Pro limits")}</span>
                   </span>
                 </button>
                 <NavLink
@@ -442,9 +456,9 @@ export function HeaderNav() {
                   <span className="fuse-dropdown-icon" aria-hidden="true">📰</span>
                   <span className="fuse-dropdown-copy">
                     <strong>
-                      Finance Pulse Blogs <span className="menu-plan-pill is-pro">Pro</span>
+                      {t("profile.blogs", "Finance Pulse Blogs")} <span className="menu-plan-pill is-pro">Pro</span>
                     </strong>
-                    <span>Inflation, GST, tax &amp; RBI alerts</span>
+                    <span>{t("profile.blogsDesc", "Inflation, GST, tax & RBI alerts")}</span>
                   </span>
                 </NavLink>
               </div>
@@ -518,7 +532,7 @@ export function HeaderNav() {
                   role="menuitem"
                   onClick={() => setOpenMenu(null)}
                 >
-                  <span aria-hidden="true">💬</span> Feedback
+                  <span aria-hidden="true">💬</span> {t("profile.feedback", "Feedback")}
                 </a>
                 {complaintsEnabled && (
                   <button
@@ -530,7 +544,7 @@ export function HeaderNav() {
                       openReport({ targetType: "header" });
                     }}
                   >
-                    <span aria-hidden="true">⚑</span> Report
+                    <span aria-hidden="true">⚑</span> {t("profile.report", "Report")}
                   </button>
                 )}
               </div>

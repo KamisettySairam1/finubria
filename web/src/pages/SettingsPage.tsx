@@ -109,10 +109,10 @@ export function SettingsPage() {
       );
     };
     loadSub();
-    window.addEventListener("dhansetu:sync-tick", loadSub);
+    window.addEventListener("app:sync-tick", loadSub);
     return () => {
       active = false;
-      window.removeEventListener("dhansetu:sync-tick", loadSub);
+      window.removeEventListener("app:sync-tick", loadSub);
     };
   }, []);
 
@@ -206,10 +206,10 @@ export function SettingsPage() {
         },
       );
     };
-    window.addEventListener("dhansetu:sync-tick", onSync);
+    window.addEventListener("app:sync-tick", onSync);
     return () => {
       active = false;
-      window.removeEventListener("dhansetu:sync-tick", onSync);
+      window.removeEventListener("app:sync-tick", onSync);
     };
   }, [isProfileDirty, profileSaving]);
 
@@ -599,7 +599,16 @@ export function SettingsPage() {
           className="secondary-button"
           type="button"
           data-search-target="sign-out"
-          onClick={() => void signOut()}
+          onClick={() => {
+            void confirm({
+              title: t("profile.signOut", "Sign out"),
+              message: "Are you sure you want to sign out of this device?",
+              confirmLabel: t("profile.signOut", "Sign out"),
+              cancelLabel: t("common.cancel", "Cancel"),
+            }).then((ok) => {
+              if (ok) void signOut();
+            });
+          }}
         >
           {t("profile.signOut", page.signOut)}
         </button>

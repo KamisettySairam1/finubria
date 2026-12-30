@@ -38,23 +38,28 @@ export function ExportButtons<T>({
     downloadPdf(title, columns, rows, subtitle);
   }
 
+  const isEmpty = rows.length === 0;
+  const isDisabled = disabled || isEmpty;
+
   return (
     <div className="ds-export-group" role="group" aria-label={`Export ${title}`}>
-      <AppTooltip content="Download as CSV (Excel)" delayMs={600}>
+      <AppTooltip content={isEmpty ? "No records available to download" : "Download as CSV (Excel)"} delayMs={500}>
         <button
           className="secondary-button ds-export-btn"
           type="button"
-          disabled={disabled || rows.length === 0}
+          disabled={isDisabled}
+          aria-disabled={isDisabled}
           onClick={handleCsv}
         >
           ↓ CSV
         </button>
       </AppTooltip>
-      <AppTooltip content="Export / Print as PDF" delayMs={600}>
+      <AppTooltip content={isEmpty ? "No records available to download" : "Export / Print as PDF"} delayMs={500}>
         <button
           className="secondary-button ds-export-btn"
           type="button"
-          disabled={disabled || rows.length === 0}
+          disabled={isDisabled}
+          aria-disabled={isDisabled}
           onClick={handlePdf}
         >
           ↓ PDF

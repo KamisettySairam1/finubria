@@ -17,4 +17,4 @@ Disallow: /reports
 Disallow: /settings
 Disallow: /api/
 
-Sitemap: https://dhansetu.amplify.app/sitemap.xml
+Sitemap: https://finubria.amplify.app/sitemap.xml

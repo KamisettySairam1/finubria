@@ -31,6 +31,7 @@ type SessionContextValue = {
   register: (details: RegistrationDetails) => Promise<AuthenticatedUser>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  updateUser: (patch: Partial<AuthenticatedUser>) => void;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -55,6 +56,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       userFingerprintRef.current = nextFingerprint;
       setUser(session);
     }
+  }, []);
+
+  const updateUser = useCallback((patch: Partial<AuthenticatedUser>) => {
+    setUser((curr) => {
+      if (!curr) return curr;
+      const merged = { ...curr, ...patch };
+      userFingerprintRef.current = JSON.stringify({
+        ...merged,
+        account_recovered: undefined,
+        recovered_message: undefined,
+      });
+      return merged;
+    });
   }, []);
 
   async function refresh() {
@@ -116,8 +130,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return null;
       });
     }
-    window.addEventListener("dhansetu:session-ended", handleSessionEnded);
-    return () => window.removeEventListener("dhansetu:session-ended", handleSessionEnded);
+    window.addEventListener("app:session-ended", handleSessionEnded);
+    return () => window.removeEventListener("app:session-ended", handleSessionEnded);
   }, []);
 
   // Multi-device active-tab live sync: polls every 25s ONLY while tab is visible,
@@ -139,7 +153,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         if (session.authenticated) {
           applySession(session);
-          window.dispatchEvent(new CustomEvent("dhansetu:sync-tick"));
+          window.dispatchEvent(new CustomEvent("app:sync-tick"));
         } else {
           userFingerprintRef.current = "";
           setUser(null);
@@ -232,7 +246,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   return (
     <SessionContext.Provider
-      value={{ user, csrfToken, loading, error, login, loginWithGoogle, register, logout, refresh }}
+      value={{ user, csrfToken, loading, error, login, loginWithGoogle, register, logout, refresh, updateUser }}
     >
       {children}
     </SessionContext.Provider>

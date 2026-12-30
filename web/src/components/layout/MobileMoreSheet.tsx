@@ -59,12 +59,12 @@ export function MobileMoreSheet({
 
   const openAiAssistant = () => {
     onClose();
-    window.dispatchEvent(new CustomEvent("dhansetu:open-ai"));
+    window.dispatchEvent(new CustomEvent("app:open-ai"));
   };
 
   const openCalculator = () => {
     onClose();
-    window.dispatchEvent(new CustomEvent("dhansetu:open-calculator"));
+    window.dispatchEvent(new CustomEvent("app:open-calculator"));
   };
 
   return createPortal(
@@ -95,7 +95,9 @@ export function MobileMoreSheet({
                 {user?.display_id && <span className="display-id-pill">{user.display_id}</span>}
                 <span className="menu-plan-pill">{planName}</span>
                 {user?.profile_completion && (
-                  <span className="mbn-pct-pill">Profile {pct}%</span>
+                  <span className="mbn-pct-pill">
+                    {t("profile.completion", `Profile ${pct}%`, { pct })}
+                  </span>
                 )}
               </div>
               {user?.profile_completion && (
@@ -124,12 +126,12 @@ export function MobileMoreSheet({
               {aiEnabled && (
                 <button type="button" className="mbn-tool-tile is-ai" onClick={openAiAssistant}>
                   <span className="mbn-tool-icon" aria-hidden="true">✦</span>
-                  <span>AI Help</span>
+                  <span>{t("mobileNav.aiHelp", "AI Help")}</span>
                 </button>
               )}
               <button type="button" className="mbn-tool-tile" onClick={openCalculator}>
                 <span className="mbn-tool-icon" aria-hidden="true">🧮</span>
-                <span>Calc</span>
+                <span>{t("mobileNav.calc", "Calc")}</span>
               </button>
               <button
                 type="button"
@@ -137,7 +139,7 @@ export function MobileMoreSheet({
                 onClick={() => onOpenModal({ type: "lifestyle" })}
               >
                 <span className="mbn-tool-icon" aria-hidden="true">₹</span>
-                <span>Spend?</span>
+                <span>{t("mobileNav.spendCheck", "Spend?")}</span>
               </button>
               <button
                 type="button"
@@ -148,7 +150,7 @@ export function MobileMoreSheet({
                 }}
               >
                 <span className="mbn-tool-icon" aria-hidden="true">📄</span>
-                <span>Import</span>
+                <span>{t("mobileNav.import", "Import")}</span>
               </button>
             </div>
           </div>
@@ -188,18 +190,18 @@ export function MobileMoreSheet({
                 <span className="fuse-dropdown-icon" aria-hidden="true">💎</span>
                 <span className="fuse-dropdown-copy">
                   <strong>
-                    Subscription &amp; Plans <span className="menu-plan-pill">{planName}</span>
+                    {t("profile.subscriptions", "Subscription & Plans")} <span className="menu-plan-pill">{planName}</span>
                   </strong>
-                  <span>Compare Free, Plus &amp; Pro limits</span>
+                  <span>{t("profile.subscriptionsDesc", "Compare Free, Plus & Pro limits")}</span>
                 </span>
               </button>
               <NavLink className="fuse-dropdown-item" to="/blogs" onClick={onClose}>
                 <span className="fuse-dropdown-icon" aria-hidden="true">📰</span>
                 <span className="fuse-dropdown-copy">
                   <strong>
-                    Finance Pulse Blogs <span className="menu-plan-pill is-pro">Pro</span>
+                    {t("profile.blogs", "Finance Pulse Blogs")} <span className="menu-plan-pill is-pro">Pro</span>
                   </strong>
-                  <span>Inflation, GST, tax &amp; RBI alerts</span>
+                  <span>{t("profile.blogsDesc", "Inflation, GST, tax & RBI alerts")}</span>
                 </span>
               </NavLink>
             </div>
@@ -285,7 +287,7 @@ export function MobileMoreSheet({
               rel="noopener noreferrer"
               onClick={onClose}
             >
-              <span aria-hidden="true">💬</span> Feedback
+              <span aria-hidden="true">💬</span> {t("profile.feedback", "Feedback")}
             </a>
             {complaintsEnabled && (
               <button
@@ -296,7 +298,7 @@ export function MobileMoreSheet({
                   onOpenReport();
                 }}
               >
-                <span aria-hidden="true">⚑</span> Report
+                <span aria-hidden="true">⚑</span> {t("profile.report", "Report")}
               </button>
             )}
           </div>

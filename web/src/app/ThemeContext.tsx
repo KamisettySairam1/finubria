@@ -17,7 +17,7 @@ type ThemeContextValue = {
   error: string | null;
 };
 
-const STORAGE_KEY = "dhansetu-theme";
+const STORAGE_KEY = "app-theme";
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function readSavedTheme(): Theme {
@@ -53,10 +53,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       );
     };
     syncTheme();
-    window.addEventListener("dhansetu:sync-tick", syncTheme);
+    window.addEventListener("app:sync-tick", syncTheme);
     return () => {
       active = false;
-      window.removeEventListener("dhansetu:sync-tick", syncTheme);
+      window.removeEventListener("app:sync-tick", syncTheme);
     };
   }, [user]);
 

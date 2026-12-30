@@ -44,7 +44,7 @@ def send_app_email(
     Raises RuntimeError on delivery failure.
     """
     provider = get_email_provider()
-    sender = (from_email or getattr(settings, "DEFAULT_FROM_EMAIL", "") or "no-reply@dhansetu.local").strip()
+    sender = (from_email or getattr(settings, "DEFAULT_FROM_EMAIL", "") or "no-reply@app.local").strip()
     req_timeout = timeout or int(getattr(settings, "EMAIL_TIMEOUT", 10))
 
     if provider == "brevo_api":

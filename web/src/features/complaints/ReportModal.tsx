@@ -38,6 +38,38 @@ const severityOptions = [
   { value: "critical", label: "Critical" },
 ];
 
+const FRIENDLY_TARGET_LABELS: Record<string, string> = {
+  NET_POSITION: "Net Worth Summary",
+  CASH_FLOW: "Monthly Cash Flow",
+  SAVINGS_RATE: "Savings Rate",
+  BUDGETS: "Monthly Budgets",
+  LOANS: "Loans & EMIs",
+  header: "General App Issue",
+  general: "General App Issue",
+};
+
+function formatTargetLabel(targetType: string, targetDisplayId?: string): string | null {
+  const raw = (targetDisplayId || "").trim();
+  if (raw && FRIENDLY_TARGET_LABELS[raw]) return FRIENDLY_TARGET_LABELS[raw];
+  if (raw) {
+    const typeLabel =
+      targetType === "transaction"
+        ? "Transaction"
+        : targetType === "loan"
+          ? "Loan"
+          : targetType === "post"
+            ? "Community Post"
+            : targetType === "reminder"
+              ? "Reminder"
+              : targetType === "calculation"
+                ? "Calculation"
+                : "";
+    return typeLabel ? `${typeLabel}: ${raw}` : raw;
+  }
+  if (targetType && FRIENDLY_TARGET_LABELS[targetType]) return FRIENDLY_TARGET_LABELS[targetType];
+  return null;
+}
+
 export function ReportProvider({ children }: { children: ReactNode }) {
   const { csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
@@ -100,8 +132,10 @@ export function ReportProvider({ children }: { children: ReactNode }) {
             <div className="ds-modal-header">
               <div>
                 <h2>Report / Complaint</h2>
-                {target.targetDisplayId && (
-                  <span className="display-id-pill">Target: {target.targetDisplayId}</span>
+                {formatTargetLabel(target.targetType, target.targetDisplayId) && (
+                  <span className="display-id-pill">
+                    Regarding: {formatTargetLabel(target.targetType, target.targetDisplayId)}
+                  </span>
                 )}
               </div>
               <button
