@@ -10,27 +10,31 @@ SUPPORTED_CURRENCIES = {"INR", "USD", "EUR", "GBP", "AED", "SGD", "CAD", "AUD"}
 
 
 class RegistrationSerializer(serializers.Serializer):
-    username = serializers.CharField(max_length=150)
-    email = serializers.EmailField(required=False, allow_blank=True)
+    username = serializers.CharField(max_length=150, min_length=3)
+    email = serializers.EmailField(required=True, allow_blank=False)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     email_otp = serializers.CharField(required=False, allow_blank=True, max_length=6)
-    accepted_terms = serializers.BooleanField(required=False, default=True)
-
-    def validate_accepted_terms(self, accepted):
-        if accepted is False:
-            raise serializers.ValidationError("Please accept the Terms & Conditions to create your account.")
-        return accepted
+    email_verification_token = serializers.CharField(required=False, allow_blank=True, write_only=True)
+    accepted_terms = serializers.BooleanField(required=True)
 
     def validate_username(self, username):
+        cleaned = (username or "").strip()
+        if len(cleaned) < 3:
+            raise serializers.ValidationError("Username must be at least 3 characters.")
         user_model = get_user_model()
-        if user_model.objects.filter(username__iexact=username).exists():
-            raise serializers.ValidationError("This username is already in use.")
-        return username
+        if user_model.objects.filter(username__iexact=cleaned).exists():
+            raise serializers.ValidationError("This username is already taken. Please choose another.")
+        return cleaned
+
+    def validate_accepted_terms(self, accepted):
+        if not accepted:
+            raise serializers.ValidationError("Please read and accept the Terms & Conditions to create your account.")
+        return accepted
 
     def validate_email(self, email):
         normalized = (email or "").strip().lower()
         if not normalized:
-            return normalized
+            raise serializers.ValidationError("Please enter a valid email address.")
         user_model = get_user_model()
         if user_model.objects.filter(email__iexact=normalized).exists():
             raise serializers.ValidationError(
@@ -47,6 +51,7 @@ class RegistrationSerializer(serializers.Serializer):
 
     def create(self, validated_data):
         validated_data.pop("email_otp", None)
+        validated_data.pop("email_verification_token", None)
         validated_data.pop("accepted_terms", None)
         return get_user_model().objects.create_user(**validated_data)
 

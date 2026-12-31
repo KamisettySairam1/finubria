@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 from apps.features.models import AppFeature
 from apps.finance.models import FinanceTransaction
 from apps.loans.models import Loan
+from apps.notes.models import Note
 from apps.reminders.models import Reminder
 from .models import AppInfoSection, FaqItem, ReleaseNote
 from .translations import (
@@ -347,6 +348,24 @@ class GlobalSearchView(APIView):
                     "snippet": f"{rem.status} · Due {rem.due_at.strftime('%Y-%m-%d')}",
                     "action_type": "route",
                     "target": "/reminders",
+                }
+            )
+
+        # 8. User's own Personal Notes
+        user_notes = Note.objects.filter(
+            user=request.user, is_deleted=False
+        ).filter(Q(title__icontains=query) | Q(body__icontains=query))[:5]
+        for un in user_notes:
+            snippet_src = (un.body or "").strip().replace("\n", " ")
+            results.append(
+                {
+                    "id": f"note-{un.id}",
+                    "category": "Notes",
+                    "icon": "📝",
+                    "title": (un.title or snippet_src[:50] or "Untitled note"),
+                    "snippet": snippet_src[:110] or "Open in Notes",
+                    "action_type": "route",
+                    "target": "/notes",
                 }
             )
 

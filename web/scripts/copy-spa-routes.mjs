@@ -22,6 +22,7 @@ const SPA_ROUTES = [
   "groups",
   "messages",
   "reminders",
+  "notes",
   "blogs",
   "settings",
 ];

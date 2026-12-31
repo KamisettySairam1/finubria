@@ -143,6 +143,7 @@ INSTALLED_APPS = [
     "apps.platform_content.apps.PlatformContentConfig",
     "apps.subscriptions.apps.SubscriptionsConfig",
     "apps.blogs.apps.BlogsConfig",
+    "apps.notes.apps.NotesConfig",
 ]
 
 MIDDLEWARE = [

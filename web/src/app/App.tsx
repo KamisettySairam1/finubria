@@ -7,6 +7,7 @@ import { MoneyLoader } from "../components/ui/MoneyLoader";
 import { UpdatePrompt } from "../components/ui/UpdatePrompt";
 import { ReportProvider } from "../features/complaints/ReportModal";
 import { SessionProvider, useSession } from "./SessionContext";
+import { SubscriptionProvider } from "./SubscriptionContext";
 import { FeatureConfigProvider, useFeatureConfig } from "./FeatureConfigContext";
 import { ThemeProvider } from "./ThemeContext";
 import { UnsavedChangesProvider } from "./UnsavedChangesContext";
@@ -43,6 +44,9 @@ const GroupsPage = lazy(() =>
 );
 const RemindersPage = lazy(() =>
   import("../pages/RemindersPage").then((m) => ({ default: m.RemindersPage })),
+);
+const NotesPage = lazy(() =>
+  import("../pages/NotesPage").then((m) => ({ default: m.NotesPage })),
 );
 const ReportsPage = lazy(() =>
   import("../pages/ReportsPage").then((m) => ({ default: m.ReportsPage })),
@@ -124,6 +128,7 @@ function App() {
     <BrowserRouter>
       <SeoManager />
       <SessionProvider>
+        <SubscriptionProvider>
         <I18nProvider>
           <FeatureConfigProvider>
             <ThemeProvider>
@@ -159,6 +164,7 @@ function App() {
                         <Route path="/messages" element={<FeatureGate featureKey="messages"><MessagesPage /></FeatureGate>} />
                         <Route path="/groups" element={<FeatureGate featureKey="groups"><GroupsPage /></FeatureGate>} />
                         <Route path="/reminders" element={<FeatureGate featureKey="reminders"><RemindersPage /></FeatureGate>} />
+                        <Route path="/notes" element={<FeatureGate featureKey="notes"><NotesPage /></FeatureGate>} />
                         <Route path="/reports" element={<FeatureGate featureKey="reports"><ReportsPage /></FeatureGate>} />
                         <Route path="/blogs" element={<BlogsPage />} />
                         <Route path="/settings" element={<SettingsPage />} />
@@ -172,6 +178,7 @@ function App() {
             </ThemeProvider>
           </FeatureConfigProvider>
         </I18nProvider>
+        </SubscriptionProvider>
       </SessionProvider>
     </BrowserRouter>
   );

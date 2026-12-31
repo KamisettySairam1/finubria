@@ -2854,7 +2854,112 @@ body[data-theme="dark"] .ds-cal-foot-btn.muted {
 
 .calc-emi-main strong {
   color: #0f203d;
-  font: 800 19px "Manrope", sans-serif;
+  font: 800 18.5px "Manrope", sans-serif;
+}
+
+.calc-emi-main-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.calc-emi-daily-pill {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  color: #475569;
+  white-space: nowrap;
+}
+
+.calc-mode-toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: #e8eef7;
+}
+
+.calc-mode-toggle button {
+  border: none;
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 11.3px;
+  font-weight: 700;
+  color: #475569;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.calc-mode-toggle button.active.is-pay {
+  background: #1d5bd6;
+  color: #ffffff;
+}
+
+.calc-mode-toggle button.active.is-earn {
+  background: #0d8a5a;
+  color: #ffffff;
+}
+
+.calc-method-row {
+  display: flex;
+  gap: 6px;
+}
+
+.calc-method-row button {
+  flex: 1;
+  border: 1px solid #d1dceb;
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 10.4px;
+  font-weight: 650;
+  color: #4f627d;
+  background: #f8fafd;
+  cursor: pointer;
+}
+
+.calc-method-row button.active {
+  border-color: #2563eb;
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+
+.calc-emi-results.is-earn {
+  background: #eefbf4;
+  border-color: #9be0bd;
+}
+
+.calc-emi-results.is-earn .calc-emi-main {
+  border-bottom-color: #b4e6cb;
+}
+
+.amount-safe {
+  color: #0d8a5a;
+}
+
+.calc-split-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #dbe6f5;
+  margin-top: 2px;
+}
+
+.calc-split-principal {
+  background: #2563eb;
+  transition: width 0.2s ease;
+}
+
+.calc-split-interest {
+  background: #dc2626;
+  transition: width 0.2s ease;
+}
+
+.calc-split-interest.is-earn {
+  background: #10b981;
 }
 
 .calc-emi-sub {
@@ -2927,8 +3032,46 @@ body[data-theme="dark"] .calc-emi-results {
 }
 
 body[data-theme="dark"] .calc-emi-sub,
-body[data-theme="dark"] .calc-emi-main span {
+body[data-theme="dark"] .calc-emi-main span,
+body[data-theme="dark"] .calc-emi-daily-pill {
   color: #b5c3d8;
+}
+
+body[data-theme="dark"] .calc-mode-toggle {
+  background: #223047;
+}
+
+body[data-theme="dark"] .calc-mode-toggle button {
+  color: #cbd5e1;
+}
+
+body[data-theme="dark"] .calc-method-row button {
+  background: #101926;
+  border-color: #33455e;
+  color: #b5c3d8;
+}
+
+body[data-theme="dark"] .calc-method-row button.active {
+  background: rgba(59, 130, 246, 0.22);
+  border-color: #60a5fa;
+  color: #93c5fd;
+}
+
+body[data-theme="dark"] .calc-emi-results.is-earn {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+body[data-theme="dark"] .calc-emi-results.is-earn .calc-emi-main {
+  border-bottom-color: rgba(52, 211, 153, 0.3);
+}
+
+body[data-theme="dark"] .amount-safe {
+  color: #6ee7b7;
+}
+
+body[data-theme="dark"] .calc-split-bar {
+  background: #25344d;
 }
 
 @media (max-width: 700px) {
@@ -5142,6 +5285,138 @@ body[data-theme="dark"] .bi-table th { background: #182538; color: #cbd5e1; }
   color: #93c5fd;
 }
 
+.google-loading-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  background: rgba(15, 29, 52, 0.72);
+  color: #e2efff;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* Signup Email OTP verification box, badge & live readiness checklist */
+.auth-otp-panel {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(15, 29, 52, 0.55);
+  border: 1px solid rgba(110, 161, 255, 0.28);
+}
+
+.auth-otp-verify-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.auth-otp-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 179, 224, 0.35);
+  background: rgba(10, 20, 38, 0.72);
+  color: #f1f5f9;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-align: center;
+  outline: none;
+}
+
+.auth-otp-input:focus {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+
+.auth-verify-btn {
+  flex-shrink: 0;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(96, 165, 250, 0.55);
+  background: linear-gradient(135deg, #2563eb, #0d9488);
+  color: #ffffff;
+  font-size: 12.6px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.auth-verify-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.auth-verify-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.auth-verified-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(52, 211, 153, 0.42);
+  color: #6ee7b7;
+  font-size: 12.3px;
+  font-weight: 650;
+}
+
+.auth-signup-checklist {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 10px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: rgba(15, 29, 52, 0.45);
+  border: 1px solid rgba(148, 179, 224, 0.18);
+  font-size: 11.4px;
+  line-height: 1.3;
+}
+
+.auth-check-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: rgba(203, 213, 225, 0.72);
+}
+
+.auth-check-item.is-done {
+  color: #6ee7b7;
+  font-weight: 600;
+}
+
+.access-submit.is-gated {
+  opacity: 0.52;
+  filter: saturate(0.55);
+  cursor: not-allowed;
+  box-shadow: none !important;
+}
+
+@media (max-width: 440px) {
+  .auth-signup-checklist {
+    grid-template-columns: 1fr;
+  }
+  .auth-otp-verify-row {
+    flex-direction: column;
+  }
+  .auth-verify-btn {
+    height: 38px;
+  }
+}
+
 /* ===== AI-Style Subscription Plans Modal & Settings Card ===== */
 .menu-plan-pill,
 .fuse-dropdown-copy strong .menu-plan-pill {
@@ -5759,33 +6034,78 @@ body[data-theme="dark"] .post-comment-form input {
   overflow: hidden;
   border: 1px solid #c4b5fd;
   background: #f8f5ff;
-  min-height: 210px;
+  min-height: 220px;
   display: grid;
-  place-items: center;
+  grid-template-areas: "stack";
+  align-items: stretch;
 }
 .blog-blurred-preview {
+  grid-area: stack;
   padding: 24px;
   filter: blur(5px);
   user-select: none;
-  opacity: 0.45;
+  opacity: 0.42;
   font-size: 13.5px;
   line-height: 1.7;
   color: #334155;
+  pointer-events: none;
 }
 .blog-paywall-overlay {
-  position: absolute;
-  inset: 0;
+  grid-area: stack;
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 20px;
+  gap: 10px;
+  padding: 22px 18px;
   text-align: center;
-  background: rgba(248, 245, 255, 0.72);
+  background: rgba(248, 245, 255, 0.78);
 }
-.blog-paywall-overlay h3 { margin: 0; font-size: 16.5px; color: #0f203d; }
-.blog-paywall-overlay p { margin: 0; font-size: 12.6px; color: #4f627d; max-width: 420px; }
+.blog-paywall-overlay h3 { margin: 0; font-size: 16.5px; line-height: 1.3; color: #0f203d; }
+.blog-paywall-overlay p { margin: 0; font-size: 12.6px; line-height: 1.45; color: #4f627d; max-width: 420px; }
+.blog-paywall-btn {
+  width: 100%;
+  max-width: 260px;
+  min-height: 40px;
+  padding: 10px 16px;
+  font-size: 13px;
+  white-space: normal;
+  line-height: 1.25;
+}
+.blog-banner-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .blog-pro-banner {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px;
+    gap: 12px;
+  }
+  .blog-banner-btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 42px;
+  }
+  .blog-paywall-overlay {
+    padding: 18px 14px;
+    gap: 9px;
+  }
+  .blog-paywall-overlay h3 {
+    font-size: 15px;
+  }
+  .blog-paywall-btn {
+    max-width: 100%;
+    min-height: 42px;
+  }
+  .blog-grid {
+    grid-template-columns: 1fr;
+  }
+}
 
 body[data-theme="dark"] .blog-pro-banner {
   background: linear-gradient(135deg, #241b3c 0%, #162640 100%);

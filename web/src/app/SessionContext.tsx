@@ -90,32 +90,50 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([fetchCsrfToken(), fetchSession()]).then(
-      ([csrf, session]) => {
+    // Fetch session & CSRF concurrently; unlock the UI as soon as session resolves
+    // so users don't stare at a loader if CSRF finishes slightly later.
+    void fetchCsrfToken()
+      .then((csrf) => {
+        if (active) setCsrfToken(csrf);
+      })
+      .catch(() => {
+        // CSRF will be retried on first mutation via authenticate()
+      });
+
+    const loadInitialSession = async (attempt = 0) => {
+      try {
+        const session = await fetchSession();
         if (!active) return;
-        setCsrfToken(csrf);
         if (session.authenticated) {
           applySession(session);
         } else {
           userFingerprintRef.current = "";
           setUser(null);
-        }
-        if (!session.authenticated && session.session_end_message) {
-          setError(session.session_end_message);
+          if (session.session_end_message) {
+            setError(session.session_end_message);
+          }
         }
         lastSyncAtRef.current = Date.now();
         setLoading(false);
-      },
-      (error: unknown) => {
+      } catch (err: unknown) {
         if (!active) return;
-        setError(error instanceof Error ? error.message : "Could not connect to your account.");
+        // One calm automatic retry handles Render Free cold-start hiccups without forcing F5
+        if (attempt === 0) {
+          window.setTimeout(() => {
+            if (active) void loadInitialSession(1);
+          }, 1500);
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Could not connect to your account.");
         setLoading(false);
-      },
-    );
+      }
+    };
+
+    void loadInitialSession(0);
     return () => {
       active = false;
     };
-  }, []);
+  }, [applySession]);
 
   useEffect(() => {
     function handleSessionEnded(event: Event) {

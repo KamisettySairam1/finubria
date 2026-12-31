@@ -94,6 +94,12 @@ const ROUTE_SEO: Record<string, RouteSeo> = {
     robots: "noindex, nofollow",
     canonicalPath: "/reminders",
   },
+  "/notes": {
+    title: "Notes | Finubria",
+    description: "Private mobile-style finance and everyday notes with unlimited text.",
+    robots: "noindex, nofollow",
+    canonicalPath: "/notes",
+  },
   "/reports": {
     title: "Reports | Finubria",
     description: "Downloadable financial insights, trends, CSV and PDF statements.",

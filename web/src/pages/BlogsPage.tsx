@@ -176,10 +176,10 @@ export function BlogsPage() {
           </div>
           <button
             type="button"
-            className="primary-button"
+            className="primary-button blog-banner-btn"
             onClick={() => setPlansOpen(true)}
           >
-            View Pro Plan (₹99/mo · Soon)
+            View Pro Plan (₹99/mo)
           </button>
         </section>
       )}
@@ -295,12 +295,11 @@ export function BlogsPage() {
                       <span className="sub-badge is-pro">🔒 PRO EXCLUSIVE</span>
                       <h3>Unlock Full Wallet Impact &amp; Action Plan</h3>
                       <p>
-                        Finance Pulse full briefings are part of <strong>Finubria Pro</strong> (₹99/mo · payment gateway launching soon).
+                        Finance Pulse full briefings are part of <strong>Finubria Pro</strong> (₹99/mo).
                       </p>
                       <button
                         type="button"
-                        className="sub-cta is-pro"
-                        style={{ maxWidth: 260 }}
+                        className="sub-cta is-pro blog-paywall-btn"
                         onClick={() => {
                           setSelectedBlog(null);
                           setPlansOpen(true);

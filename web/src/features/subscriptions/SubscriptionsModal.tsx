@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSession } from "../../app/SessionContext";
+import { useSubscription } from "../../app/SubscriptionContext";
 import { useCustomAlert } from "../../components/ui/CustomAlertService";
 import { useModalScrollLock } from "../../components/ui/useModalScrollLock";
 import {
-  fetchPlans,
   startCheckout,
   switchPlan,
   type SubscriptionPlanItem,
@@ -17,34 +17,26 @@ type Props = {
 
 export function SubscriptionsModal({ open, onClose }: Props) {
   const { csrfToken } = useSession();
+  const {
+    plans,
+    currentSlug,
+    gatewayEnabled,
+    loading,
+    error,
+    refreshPlans,
+    setCurrentSlugLocal,
+  } = useSubscription();
   const { showAlert } = useCustomAlert();
-  const [plans, setPlans] = useState<SubscriptionPlanItem[]>([]);
-  const [currentSlug, setCurrentSlug] = useState<string>("plus");
-  const [gatewayEnabled, setGatewayEnabled] = useState(false);
-  const [loading, setLoading] = useState(false);
   const [busySlug, setBusySlug] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   useModalScrollLock(open, onClose);
 
+  // Plans are preloaded on login — silently refresh only if empty.
   useEffect(() => {
-    if (!open) return;
-    const ctrl = new AbortController();
-    setLoading(true);
-    setError(null);
-    fetchPlans(ctrl.signal)
-      .then((res) => {
-        setPlans(res.results || []);
-        setCurrentSlug(res.current_plan_slug || "plus");
-        setGatewayEnabled(Boolean(res.gateway_enabled));
-      })
-      .catch((err: unknown) => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        setError(err instanceof Error ? err.message : "Could not load plans.");
-      })
-      .finally(() => setLoading(false));
-    return () => ctrl.abort();
-  }, [open]);
+    if (open && plans.length === 0 && !loading) {
+      void refreshPlans();
+    }
+  }, [open, plans.length, loading, refreshPlans]);
 
   async function handleSelectPlan(plan: SubscriptionPlanItem) {
     if (plan.slug === currentSlug) return;
@@ -55,7 +47,7 @@ export function SubscriptionsModal({ open, onClose }: Props) {
         showAlert(`Checkout started for ${plan.name}.`, "success");
       } else {
         const res = await switchPlan(plan.slug, csrfToken);
-        setCurrentSlug(res.plan.slug);
+        setCurrentSlugLocal(res.plan.slug);
         showAlert(res.detail, "success");
         window.dispatchEvent(new CustomEvent("app:sync-tick"));
       }
@@ -63,7 +55,7 @@ export function SubscriptionsModal({ open, onClose }: Props) {
       const msg =
         err instanceof Error
           ? err.message
-          : "Payment gateway is coming soon! You currently have full Plus access for free during Beta.";
+          : "Online payments for Pro are not enabled yet. You currently have Plus access for free during Beta.";
       showAlert(msg, "warning");
     } finally {
       setBusySlug(null);
@@ -86,8 +78,8 @@ export function SubscriptionsModal({ open, onClose }: Props) {
             <span className="ds-platform-eyebrow">💎 PLANS &amp; SUBSCRIPTION</span>
             <h2 id="sub-modal-title">Choose the plan that fits your money</h2>
             <p>
-              Core tracking stays free forever. Enjoy <strong>Plus FREE during Beta</strong> — online
-              payments for <strong>Pro</strong> launch soon!
+              Core tracking stays free forever. Enjoy <strong>Plus FREE during Beta</strong> — upgrade
+              to <strong>Pro</strong> for full briefings &amp; unlimited quotas.
             </p>
           </div>
           <button className="icon-close-button" type="button" aria-label="Close" onClick={onClose}>
@@ -102,19 +94,21 @@ export function SubscriptionsModal({ open, onClose }: Props) {
               <strong>Beta Access Active:</strong> You are currently on the{" "}
               <strong>{plans.find((p) => p.slug === currentSlug)?.name || "Plus"}</strong> plan at ₹0/month.
               {!gatewayEnabled &&
-                " Payment gateway (Razorpay / UPI AutoPay) is ready in code and activates soon."}
+                " Online billing for Pro is paused during Beta."}
             </span>
           </div>
 
-          {loading && <div className="ds-platform-state">Loading plans…</div>}
-          {error && <div className="inline-alert" role="alert">{error}</div>}
+          {loading && plans.length === 0 && <div className="ds-platform-state">Loading plans…</div>}
+          {error && plans.length === 0 && <div className="inline-alert" role="alert">{error}</div>}
 
-          {!loading && !error && (
+          {plans.length > 0 && (
             <div className="sub-cards-grid">
               {plans.map((plan) => {
                 const isCurrent = plan.slug === currentSlug;
                 const isPopular = plan.slug === "plus";
                 const isPro = plan.slug === "pro";
+                const cleanBadge =
+                  plan.badge && !/soon/i.test(plan.badge) ? plan.badge : isPro ? "Best Value" : "";
                 return (
                   <article
                     key={plan.id}
@@ -125,9 +119,9 @@ export function SubscriptionsModal({ open, onClose }: Props) {
                         <h3>{plan.name}</h3>
                         {isCurrent ? (
                           <span className="sub-badge is-current">Current Plan</span>
-                        ) : plan.badge ? (
+                        ) : cleanBadge ? (
                           <span className={`sub-badge${isPopular ? " is-popular" : isPro ? " is-pro" : ""}`}>
-                            {plan.badge}
+                            {cleanBadge}
                           </span>
                         ) : null}
                       </div>
@@ -175,25 +169,27 @@ export function SubscriptionsModal({ open, onClose }: Props) {
                         ? "Please wait…"
                         : isCurrent
                           ? "✓ Current Plan"
-                          : isPro && !gatewayEnabled
-                            ? "Upgrade to Pro · Coming Soon"
-                            : isPro
-                              ? `Upgrade to Pro (₹${Math.round(plan.price_inr)}/mo)`
-                              : `Switch to ${plan.name}`}
+                          : isPro
+                            ? `Upgrade to Pro (₹${Math.round(plan.price_inr)}/mo)`
+                            : `Switch to ${plan.name}`}
                     </button>
 
                     <ul className="sub-feature-list">
-                      {plan.features.map((feat, idx) => (
-                        <li key={idx} className={feat.included ? "is-yes" : "is-no"}>
-                          <span className="sub-tick" aria-hidden="true">
-                            {feat.included ? (feat.status === "soon" ? "◷" : "✓") : "—"}
-                          </span>
-                          <span className="sub-feat-label">{feat.label}</span>
-                          <span className={`sub-feat-val${feat.status === "soon" ? " is-soon" : ""}`}>
-                            {feat.value}
-                          </span>
-                        </li>
-                      ))}
+                      {plan.features.map((feat, idx) => {
+                        const cleanValue = String(feat.value || "")
+                          .replace(/\s*\(Soon\)/gi, "")
+                          .replace(/^Coming Soon$/i, feat.included ? "Included" : "Pro")
+                          .replace(/^Roadmap$/i, feat.included ? "Included" : "Pro");
+                        return (
+                          <li key={idx} className={feat.included ? "is-yes" : "is-no"}>
+                            <span className="sub-tick" aria-hidden="true">
+                              {feat.included ? "✓" : "—"}
+                            </span>
+                            <span className="sub-feat-label">{feat.label}</span>
+                            <span className="sub-feat-val">{cleanValue}</span>
+                          </li>
+                        );
+                      })}
                     </ul>
                   </article>
                 );

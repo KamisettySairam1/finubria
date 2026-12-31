@@ -80,6 +80,7 @@ export type ActiveSessionsResponse = {
 export type RegistrationDetails = Credentials & {
   email: string;
   email_otp?: string;
+  email_verification_token?: string;
   accepted_terms?: boolean;
 };
 
@@ -276,6 +277,20 @@ export function sendSignupEmailOtp(
     body: payload,
     csrfToken,
   });
+}
+
+export function verifySignupEmailOtp(
+  payload: { email: string; otp: string },
+  csrfToken: string,
+): Promise<{ verified: boolean; email: string; verification_token: string; detail: string }> {
+  return apiRequest<{ verified: boolean; email: string; verification_token: string; detail: string }>(
+    "/auth/register/verify-otp/",
+    {
+      method: "POST",
+      body: payload,
+      csrfToken,
+    },
+  );
 }
 
 export function deleteAccount(csrfToken: string): Promise<{ detail: string }> {

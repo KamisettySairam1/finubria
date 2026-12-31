@@ -2,6 +2,7 @@ from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
 from django.db import transaction
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from django.middleware.csrf import get_token
@@ -41,7 +42,7 @@ def _device_limit_response(active_sessions):
         {
             "code": "max_devices_reached",
             "detail": (
-                f"This account is already signed in on {len(active)} device(s) "
+                f"This account is already signed in on {len(active_sessions)} device(s) "
                 f"(maximum allowed: {max_devices}). Sign out from another device or "
                 "replace the oldest session to continue."
             ),
@@ -201,11 +202,16 @@ class SendSignupEmailOtpView(APIView):
                 ),
                 recipient=email,
             )
-        except Exception as exc:
+        except Exception:
             otp_record.is_used = True
             otp_record.save(update_fields=["is_used"])
             return Response(
-                {"detail": f"Could not send verification email right now: {exc}"},
+                {
+                    "detail": (
+                        "We couldn't send the verification code to this email right now. "
+                        "Please double-check the email address and try again in a moment."
+                    )
+                },
                 status=status.HTTP_502_BAD_GATEWAY,
             )
 
@@ -217,6 +223,77 @@ class SendSignupEmailOtpView(APIView):
         )
 
 
+EMAIL_VERIFY_TOKEN_SALT = "app-email-verify-v1"
+EMAIL_VERIFY_TOKEN_MAX_AGE = 30 * 60  # 30 minutes
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class VerifySignupEmailOtpView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    @transaction.atomic
+    def post(self, request):
+        import hashlib
+        from django.core.signing import TimestampSigner
+        from .models import EmailVerificationOTP
+
+        email = (request.data.get("email") or "").strip().lower()
+        otp_input = (request.data.get("otp") or "").strip()
+
+        if not email or "@" not in email:
+            return Response(
+                {"email": ["Enter a valid email address first."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(otp_input) != 6 or not otp_input.isdigit():
+            return Response(
+                {"email_otp": ["Please enter the complete 6-digit verification code."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        otp_record = (
+            EmailVerificationOTP.objects.select_for_update()
+            .filter(email__iexact=email, is_used=False)
+            .order_by("-created_at")
+            .first()
+        )
+        if not otp_record or otp_record.expires_at < timezone.now():
+            return Response(
+                {"email_otp": ["This verification code has expired. Please request a new code."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if otp_record.attempts >= 5:
+            otp_record.is_used = True
+            otp_record.save(update_fields=["is_used"])
+            return Response(
+                {"email_otp": ["Too many incorrect attempts. Please request a new verification code."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        expected_hash = hashlib.sha256(f"{email}:{otp_input}".encode("utf-8")).hexdigest()
+        if expected_hash != otp_record.otp_hash:
+            otp_record.attempts += 1
+            otp_record.save(update_fields=["attempts"])
+            remaining = max(0, 5 - otp_record.attempts)
+            hint = f" ({remaining} attempts left)" if remaining > 0 else ""
+            return Response(
+                {"email_otp": [f"Incorrect 6-digit verification code. Please check your inbox and try again.{hint}"]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        otp_record.is_used = True
+        otp_record.save(update_fields=["is_used"])
+        token = TimestampSigner(salt=EMAIL_VERIFY_TOKEN_SALT).sign(email)
+        return Response(
+            {
+                "verified": True,
+                "email": email,
+                "verification_token": token,
+                "detail": "Email verified successfully! You can now create your account.",
+            }
+        )
+
+
 @method_decorator(csrf_protect, name="dispatch")
 class RegisterView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -224,15 +301,39 @@ class RegisterView(APIView):
     @transaction.atomic
     def post(self, request):
         import hashlib
+        from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
         from .models import EmailVerificationOTP
 
         serializer = RegistrationSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         email = (serializer.validated_data.get("email") or "").strip().lower()
         otp_input = (serializer.validated_data.get("email_otp") or "").strip()
+        verify_token = (serializer.validated_data.get("email_verification_token") or "").strip()
         email_verified = False
 
-        if email and otp_input:
+        # Prefer signed pre-verification token from /register/verify-otp/
+        if verify_token:
+            try:
+                signed_email = TimestampSigner(salt=EMAIL_VERIFY_TOKEN_SALT).unsign(
+                    verify_token, max_age=EMAIL_VERIFY_TOKEN_MAX_AGE
+                )
+            except SignatureExpired:
+                return Response(
+                    {"email_otp": ["Your email verification expired. Please request and verify a new code."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            except BadSignature:
+                return Response(
+                    {"email_otp": ["Email verification could not be confirmed. Please verify your email again."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if signed_email.strip().lower() != email:
+                return Response(
+                    {"email_otp": ["The email address changed after verification. Please verify your new email."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            email_verified = True
+        elif otp_input:
             otp_record = (
                 EmailVerificationOTP.objects.select_for_update()
                 .filter(email__iexact=email, is_used=False)
@@ -241,14 +342,14 @@ class RegisterView(APIView):
             )
             if not otp_record or otp_record.expires_at < timezone.now():
                 return Response(
-                    {"email_otp": ["Verification code has expired. Please request a new OTP."]},
+                    {"email_otp": ["Verification code has expired. Please request a new code."]},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             if otp_record.attempts >= 5:
                 otp_record.is_used = True
                 otp_record.save(update_fields=["is_used"])
                 return Response(
-                    {"email_otp": ["Too many invalid attempts. Please request a new OTP."]},
+                    {"email_otp": ["Too many invalid attempts. Please request a new code."]},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             expected_hash = hashlib.sha256(f"{email}:{otp_input}".encode("utf-8")).hexdigest()
@@ -256,18 +357,27 @@ class RegisterView(APIView):
                 otp_record.attempts += 1
                 otp_record.save(update_fields=["attempts"])
                 return Response(
-                    {"email_otp": ["Invalid 6-digit verification code."]},
+                    {"email_otp": ["Incorrect 6-digit verification code. Please try again."]},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             otp_record.is_used = True
             otp_record.save(update_fields=["is_used"])
             email_verified = True
 
+        # Strictly require email verification before creating a password account
+        if not email_verified:
+            return Response(
+                {
+                    "email_otp": [
+                        "Please verify your email address with the 6-digit code before creating your account."
+                    ]
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         user = serializer.save()
-        update_fields = []
-        if email_verified:
-            user.email_verified = True
-            update_fields.append("email_verified")
+        update_fields = ["email_verified"]
+        user.email_verified = True
         if serializer.validated_data.get("accepted_terms", False):
             from apps.platform_content.models import AppInfoSection
 
@@ -275,8 +385,7 @@ class RegisterView(APIView):
             user.accepted_terms_version = terms.version if terms else "1.0"
             user.accepted_terms_at = timezone.now()
             update_fields.extend(["accepted_terms_version", "accepted_terms_at"])
-        if update_fields:
-            user.save(update_fields=update_fields)
+        user.save(update_fields=update_fields)
         login(request, user)
         register_tracked_session(request, user)
         if not getattr(user, "profile_photo_encrypted", "") and (

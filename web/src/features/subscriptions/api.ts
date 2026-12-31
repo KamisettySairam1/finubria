@@ -23,6 +23,7 @@ export type SubscriptionPlanItem = {
   max_monthly_transactions: number;
   max_monthly_posts: number;
   max_groups: number;
+  max_notes: number;
   max_monthly_email_reminders: number;
   allowed_languages: string[];
   features: PlanFeatureItem[];

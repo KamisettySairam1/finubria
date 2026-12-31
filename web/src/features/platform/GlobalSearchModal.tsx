@@ -84,6 +84,16 @@ export function GlobalSearchModal({ open, onClose, onOpenModal }: Props) {
         keywords: "blog blogs news inflation food gst tax rbi repo rate updates policy",
       },
       {
+        id: "act-notes",
+        category: "Pages & Modules",
+        icon: "📝",
+        title: t("notes.title", "Notes"),
+        snippet: "Private mobile-style notes (Free 10 · Plus 50 · Pro Unlimited)",
+        action_type: "route",
+        target: "/notes",
+        keywords: "note notes memo scratchpad write text list checklist finance",
+      },
+      {
         id: "act-about",
         category: "App Info",
         icon: "ℹ",
