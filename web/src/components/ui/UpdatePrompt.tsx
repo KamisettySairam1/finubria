@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useModalScrollLock } from "./useModalScrollLock";
 
-const CHECK_INTERVAL_MS = 2 * 60 * 1000; // Every 2 minutes while tab is active
+const CHECK_INTERVAL_MS = 30 * 1000; // Every 30s while tab is active (~120 bytes)
+const INITIAL_CHECK_DELAY_MS = 4 * 1000; // Catch stale/restored mobile tabs quickly
+const MIN_THROTTLE_MS = 2 * 1000;
 const SEEN_TS_KEY = "app-seen-build-ts";
 
 type VersionPayload = {
   timestamp?: number;
+  buildId?: string;
   builtAt?: string;
+};
+
+type RemoteBuildInfo = {
+  timestamp: number | null;
+  buildId: string;
+  source: "version.json" | "index.html" | "none";
 };
 
 function getRunningBuildTimestamp(): number | null {
@@ -15,6 +25,11 @@ function getRunningBuildTimestamp(): number | null {
   if (!raw) return null;
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+function getRunningBuildId(): string {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="app-build-id"]');
+  return meta?.content?.trim() || "";
 }
 
 function getSeenTimestamp(): number {
@@ -45,21 +60,55 @@ function extractTimestamp(payload: VersionPayload): number | null {
   return null;
 }
 
+async function fetchVersionJson(now: number): Promise<RemoteBuildInfo | null> {
+  const response = await fetch(`/version.json?t=${now}`, {
+    cache: "no-store",
+    headers: {
+      "Cache-Control": "no-cache, no-store, must-revalidate",
+      Pragma: "no-cache",
+    },
+  });
+  if (!response.ok) return null;
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("json")) return null;
+  const data = (await response.json()) as VersionPayload;
+  const timestamp = extractTimestamp(data);
+  if (!timestamp) return null;
+  return {
+    timestamp,
+    buildId: typeof data.buildId === "string" ? data.buildId.trim() : "",
+    source: "version.json",
+  };
+}
+
+async function fetchIndexHtmlBuild(now: number): Promise<RemoteBuildInfo | null> {
+  const response = await fetch(`/index.html?t=${now}`, {
+    cache: "no-store",
+    headers: {
+      "Cache-Control": "no-cache, no-store, must-revalidate",
+      Pragma: "no-cache",
+    },
+  });
+  if (!response.ok) return null;
+  const html = await response.text();
+  const tsMatch = html.match(/name="app-build-timestamp"\s+content="(\d+)"/);
+  const idMatch = html.match(/name="app-build-id"\s+content="([^"]+)"/);
+  const timestamp = tsMatch ? Number(tsMatch[1]) : NaN;
+  if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
+  return {
+    timestamp,
+    buildId: idMatch?.[1]?.trim() || "",
+    source: "index.html",
+  };
+}
+
 /**
- * Single-source deployment detector using 13-digit Unix epoch ms timestamps.
- *
- * Truth table (comparing server /version.json against <meta name="app-build-timestamp">):
- * - latestTs <= currentTs : up to date or older CDN node -> sync seenTs, stay silent
- * - latestTs <= seenTs    : already prompted / refreshed for this deploy -> stay silent
- * - latestTs > currentTs && latestTs > seenTs : new deploy live!
- *     -> set seenTs = latestTs immediately, show centered popup modal
- *
- * Polling rules:
- * - Runs ONLY while document.visibilityState === "visible" (zero polling on inactive tabs)
- * - Checks every 2 minutes while active
- * - Checks immediately once when returning to the tab (visibilitychange) or window focus
- * - Never fires abruptly on the initial page load right after user pressed Refresh
- * - Throttled (2s) with an in-flight lock so tab switches trigger at most 1 request
+ * Reliable deployment detector for Desktop & Mobile (works around aggressive CDN caching):
+ * - Checks /version.json first, falling back to /index.html meta tags if stale/missing
+ * - Runs 4s after mount (catches restored mobile tabs), every 30s while visible,
+ *   and immediately on visibilitychange, focus, pageshow (iOS/Android bfcache), and online
+ * - Compares both 13-digit epoch timestamp and unique buildId
+ * - Renders via createPortal into document.body with z-index 9999
  */
 export function UpdatePrompt() {
   const [popupTs, setPopupTs] = useState<number | null>(null);
@@ -75,79 +124,127 @@ export function UpdatePrompt() {
     }
   }, []);
 
-  const checkForUpdate = useCallback(async () => {
-    if (document.visibilityState !== "visible") return;
-    if (checkingRef.current) return;
+  const checkForUpdate = useCallback(async (force = false) => {
+    if (!force && document.visibilityState !== "visible") return null;
+    if (checkingRef.current) return null;
 
     const now = Date.now();
-    if (now - lastCheckAtRef.current < 2000) return;
+    if (!force && now - lastCheckAtRef.current < MIN_THROTTLE_MS) return null;
 
     const currentTs = getRunningBuildTimestamp();
-    if (!currentTs) return;
+    const currentBuildId = getRunningBuildId();
+    if (!currentTs) return null;
 
     lastCheckAtRef.current = now;
     checkingRef.current = true;
 
     try {
-      const response = await fetch(`/version.json?t=${now}`, {
-        cache: "no-store",
-      });
-      if (!response.ok) return;
-      if (!(response.headers.get("content-type") ?? "").includes("json")) return;
+      let remote: RemoteBuildInfo | null = null;
+      try {
+        remote = await fetchVersionJson(now);
+      } catch {
+        remote = null;
+      }
 
-      const data = (await response.json()) as VersionPayload;
-      const latestTs = extractTimestamp(data);
-      if (!latestTs) return;
+      // Whenever /version.json is missing OR does not show a strictly newer timestamp
+      // (for example, CloudFront/CDN served a cached older copy of /version.json),
+      // double-check /index.html meta tags directly.
+      const needsHtmlFallback = !remote || remote.timestamp === null || remote.timestamp <= currentTs;
 
+      if (needsHtmlFallback) {
+        try {
+          const htmlRemote = await fetchIndexHtmlBuild(now);
+          if (htmlRemote && htmlRemote.timestamp !== null) {
+            if (!remote || remote.timestamp === null || htmlRemote.timestamp > remote.timestamp) {
+              remote = htmlRemote;
+            }
+          }
+        } catch {
+          // Ignore fallback failure
+        }
+      }
+
+      if (!remote || remote.timestamp === null) {
+        return { currentTs, currentBuildId, latestTs: null, latestBuildId: "", source: "none", triggered: false };
+      }
+
+      const latestTs = remote.timestamp;
       const seenTs = getSeenTimestamp();
 
-      // Up to date (or stale edge response older than current tab): stay silent.
-      if (latestTs <= currentTs) {
+      const isNewerTs = latestTs > currentTs;
+      const isDiffBuildAtSameOrNewer =
+        Boolean(remote.buildId && currentBuildId && remote.buildId !== currentBuildId) &&
+        latestTs >= currentTs;
+
+      const shouldTrigger = (isNewerTs || isDiffBuildAtSameOrNewer) && latestTs > seenTs;
+
+      if (!isNewerTs && !isDiffBuildAtSameOrNewer) {
         if (currentTs > seenTs) setSeenTimestamp(currentTs);
-        return;
+      } else if (shouldTrigger) {
+        setSeenTimestamp(latestTs);
+        setPopupTs(latestTs);
       }
 
-      // Already prompted/refreshed for this exact deployment timestamp: stay silent.
-      if (latestTs <= seenTs) {
-        return;
-      }
-
-      // New deployment detected: mark seen immediately so future checks won't repeat.
-      setSeenTimestamp(latestTs);
-      setPopupTs(latestTs);
+      return {
+        currentTs,
+        currentBuildId,
+        latestTs,
+        latestBuildId: remote.buildId,
+        source: remote.source,
+        triggered: shouldTrigger,
+      };
     } catch {
-      // Ignore transient network errors silently.
+      return null;
     } finally {
       checkingRef.current = false;
     }
   }, []);
 
   useEffect(() => {
-    // Sync seen baseline to the running build on mount (do NOT pop up right after load/F5).
+    // Sync seen baseline to the running build on mount (do NOT pop up right after F5 on latest build).
     const currentTs = getRunningBuildTimestamp();
     if (currentTs && currentTs > getSeenTimestamp()) {
       setSeenTimestamp(currentTs);
     }
 
-    const timer = window.setInterval(() => {
+    // Expose tiny live diagnostic helper for desktop/mobile inspection
+    (window as unknown as Record<string, unknown>).__finubriaCheckUpdate = () => checkForUpdate(true);
+
+    // Quick initial check catches stale restored tabs (mobile home-screen / bfcache) in 4s
+    const initialTimer = window.setTimeout(() => {
       if (document.visibilityState === "visible") {
-        void checkForUpdate();
+        void checkForUpdate(false);
+      }
+    }, INITIAL_CHECK_DELAY_MS);
+
+    const intervalTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void checkForUpdate(false);
       }
     }, CHECK_INTERVAL_MS);
 
-    const handleReturnToTab = () => {
+    const handleResume = () => {
       if (document.visibilityState === "visible") {
-        void checkForUpdate();
+        void checkForUpdate(false);
       }
     };
 
-    document.addEventListener("visibilitychange", handleReturnToTab);
-    window.addEventListener("focus", handleReturnToTab);
+    const handlePageShow = () => {
+      void checkForUpdate(true);
+    };
+
+    document.addEventListener("visibilitychange", handleResume);
+    window.addEventListener("focus", handleResume);
+    window.addEventListener("pageshow", handlePageShow);
+    window.addEventListener("online", handleResume);
 
     return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", handleReturnToTab);
-      window.removeEventListener("focus", handleReturnToTab);
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalTimer);
+      document.removeEventListener("visibilitychange", handleResume);
+      window.removeEventListener("focus", handleResume);
+      window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener("online", handleResume);
     };
   }, [checkForUpdate]);
 
@@ -171,7 +268,7 @@ export function UpdatePrompt() {
     return null;
   }
 
-  return (
+  return createPortal(
     <div
       className="ds-modal-backdrop update-prompt-backdrop"
       role="dialog"
@@ -179,7 +276,6 @@ export function UpdatePrompt() {
       aria-labelledby="update-prompt-title"
       aria-describedby="update-prompt-desc"
       onClick={(event) => {
-        // Clicking outside the popup card acts as Continue.
         if (event.target === event.currentTarget) {
           handleContinue();
         }
@@ -223,6 +319,7 @@ export function UpdatePrompt() {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

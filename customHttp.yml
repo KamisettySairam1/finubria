@@ -1,0 +1,20 @@
+# AWS Amplify custom response headers: prevent CDN/browser caching of deploy metadata & HTML shells.
+customHeaders:
+  - pattern: '/version.json'
+    headers:
+      - key: 'Cache-Control'
+        value: 'no-store, no-cache, must-revalidate, max-age=0'
+      - key: 'Pragma'
+        value: 'no-cache'
+  - pattern: '/index.html'
+    headers:
+      - key: 'Cache-Control'
+        value: 'no-store, no-cache, must-revalidate, max-age=0'
+      - key: 'Pragma'
+        value: 'no-cache'
+  - pattern: '/**/index.html'
+    headers:
+      - key: 'Cache-Control'
+        value: 'no-store, no-cache, must-revalidate, max-age=0'
+      - key: 'Pragma'
+        value: 'no-cache'
