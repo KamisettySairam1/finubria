@@ -7,6 +7,7 @@ import { MoneyLoader } from "../components/ui/MoneyLoader";
 import { UpdatePrompt } from "../components/ui/UpdatePrompt";
 import { ReportProvider } from "../features/complaints/ReportModal";
 import { SessionProvider, useSession } from "./SessionContext";
+import { ProfileProvider } from "./ProfileContext";
 import { SubscriptionProvider } from "./SubscriptionContext";
 import { FeatureConfigProvider, useFeatureConfig } from "./FeatureConfigContext";
 import { ThemeProvider } from "./ThemeContext";
@@ -128,6 +129,7 @@ function App() {
     <BrowserRouter>
       <SeoManager />
       <SessionProvider>
+        <ProfileProvider>
         <SubscriptionProvider>
         <I18nProvider>
           <FeatureConfigProvider>
@@ -179,6 +181,7 @@ function App() {
           </FeatureConfigProvider>
         </I18nProvider>
         </SubscriptionProvider>
+        </ProfileProvider>
       </SessionProvider>
     </BrowserRouter>
   );

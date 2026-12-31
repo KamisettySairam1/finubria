@@ -4,11 +4,13 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.decorators import method_decorator
-from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.middleware.csrf import get_token
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from .auth_token import get_current_session_hash, issue_auth_token
 
 from .google_auth import (
     compute_profile_completion,
@@ -70,16 +72,17 @@ def _session_payload(user, request=None):
         "digilocker_verified": getattr(user, "digilocker_verified", False),
         "profile_completion": compute_profile_completion(user),
     }
-    if request is not None and request.session.session_key:
-        current = UserSession.objects.filter(
-            session_key_hash=hash_value(request.session.session_key),
-            user=user,
-            is_active=True,
-        ).first()
-        if current is not None:
-            payload["current_session"] = serialize_user_session(
-                current, hash_value(request.session.session_key)
-            )
+    if request is not None:
+        current_hash = get_current_session_hash(request)
+        if current_hash:
+            payload["auth_token"] = issue_auth_token(user, current_hash)
+            current = UserSession.objects.filter(
+                session_key_hash=current_hash,
+                user=user,
+                is_active=True,
+            ).first()
+            if current is not None:
+                payload["current_session"] = serialize_user_session(current, current_hash)
     return payload
 
 
@@ -91,7 +94,7 @@ class CsrfTokenView(APIView):
         return Response({"csrf_token": get_token(request)})
 
 
-@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(csrf_exempt, name="dispatch")
 class SessionView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -112,7 +115,7 @@ class SessionView(APIView):
         return Response(_session_payload(request.user, request))
 
 
-@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(csrf_exempt, name="dispatch")
 class SendSignupEmailOtpView(APIView):
     """Sends a 6-digit OTP to verify email ownership during signup."""
 
@@ -227,7 +230,7 @@ EMAIL_VERIFY_TOKEN_SALT = "app-email-verify-v1"
 EMAIL_VERIFY_TOKEN_MAX_AGE = 30 * 60  # 30 minutes
 
 
-@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(csrf_exempt, name="dispatch")
 class VerifySignupEmailOtpView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -294,7 +297,7 @@ class VerifySignupEmailOtpView(APIView):
         )
 
 
-@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(csrf_exempt, name="dispatch")
 class RegisterView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -395,7 +398,7 @@ class RegisterView(APIView):
         return Response(_session_payload(user, request), status=status.HTTP_201_CREATED)
 
 
-@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(csrf_exempt, name="dispatch")
 class LoginView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -465,7 +468,7 @@ class GoogleConfigView(APIView):
         return Response({"enabled": bool(client_id), "client_id": client_id})
 
 
-@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(csrf_exempt, name="dispatch")
 class GoogleLoginView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -475,9 +478,24 @@ class GoogleLoginView(APIView):
         user_model = get_user_model()
         user = user_model.objects.filter(google_sub=token_data["sub"]).first()
 
-        if user is None:
+        if user is not None:
+            # Always backfill missing Google profile details on returning logins too
+            sync_fields = []
+            if not user.first_name and token_data["first_name"]:
+                user.first_name = token_data["first_name"]
+                sync_fields.append("first_name")
+            if not user.last_name and token_data["last_name"]:
+                user.last_name = token_data["last_name"]
+                sync_fields.append("last_name")
+            if not user.avatar_url and token_data["avatar_url"]:
+                user.avatar_url = token_data["avatar_url"]
+                sync_fields.append("avatar_url")
+            if sync_fields:
+                user.save(update_fields=sync_fields)
+        else:
             existing = user_model.objects.filter(
-                email__iexact=token_data["email"]
+                email__iexact=token_data["email"],
+                is_current=True,
             ).first()
             if existing is not None:
                 user = existing
@@ -549,10 +567,14 @@ class GoogleLoginView(APIView):
         return Response(payload)
 
 
-@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(csrf_exempt, name="dispatch")
 class DeleteAccountView(APIView):
-    """Soft-deletes (disables) the authenticated user's account and ends all sessions.
-    Signing back in later with valid credentials or Google automatically restores it.
+    """Supports two soft-delete modes:
+    - mode='disable' (default): is_current=True, is_active=False, is_deleted=True.
+      Recoverable anytime by signing back in.
+    - mode='delete': is_current=False, is_active=False, is_deleted=True.
+      Non-recoverable soft-delete that frees username, email, Google sub, PAN & Aadhaar
+      fingerprints so the user can create a completely fresh account later.
     """
 
     permission_classes = [permissions.IsAuthenticated]
@@ -560,38 +582,94 @@ class DeleteAccountView(APIView):
     @transaction.atomic
     def post(self, request):
         user = request.user
+        mode = (request.data.get("mode") or "disable").strip().lower()
+        if mode not in {"disable", "delete"}:
+            return Response(
+                {"detail": "Invalid mode. Choose 'disable' or 'delete'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        now = timezone.now()
         UserSession.objects.filter(user=user, is_active=True).update(
             is_active=False,
-            revoked_at=timezone.now(),
-            revoked_reason="account_deleted",
+            revoked_at=now,
+            revoked_reason="account_deleted" if mode == "delete" else "account_disabled",
         )
+
+        if mode == "delete":
+            # Soft-delete archive: current=0, active=0, delete=1; release unique identifiers
+            # so the exact same username & email can be registered fresh.
+            suffix = f"__del_{user.pk}_{int(now.timestamp())}"
+            user.username = f"{user.username[: max(1, 150 - len(suffix))]}{suffix}"
+            user.email = ""
+            user.google_sub = None
+            user.pan_fingerprint = None
+            user.aadhaar_fingerprint = None
+            user.is_current = False
+            user.is_active = False
+            user.is_deleted = True
+            user.deleted_at = now
+            user.set_unusable_password()
+            user.save(
+                update_fields=[
+                    "username",
+                    "email",
+                    "google_sub",
+                    "pan_fingerprint",
+                    "aadhaar_fingerprint",
+                    "is_current",
+                    "is_active",
+                    "is_deleted",
+                    "deleted_at",
+                    "password",
+                ]
+            )
+            logout(request)
+            return Response(
+                {
+                    "mode": "delete",
+                    "detail": (
+                        "Your account has been permanently deleted and signed out on all devices. "
+                        "You can register fresh with your email anytime."
+                    ),
+                }
+            )
+
+        # Recoverable disable: current=1, active=0, delete=1
+        user.is_current = True
+        user.is_active = False
         user.is_deleted = True
-        user.deleted_at = timezone.now()
-        user.save(update_fields=["is_deleted", "deleted_at"])
+        user.deleted_at = now
+        user.save(update_fields=["is_current", "is_active", "is_deleted", "deleted_at"])
         logout(request)
         return Response(
             {
+                "mode": "disable",
                 "detail": (
                     "Your account has been disabled and signed out on all devices. "
                     "Sign in again anytime to recover your account with all your data."
-                )
+                ),
             }
         )
 
 
-@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(csrf_exempt, name="dispatch")
 class LogoutView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        if request.session.session_key:
-            record = UserSession.objects.filter(
+        current_hash = get_current_session_hash(request)
+        if current_hash:
+            # Single fast UPDATE query covering both Bearer and Cookie sessions
+            UserSession.objects.filter(
                 user=request.user,
-                session_key_hash=hash_value(request.session.session_key),
+                session_key_hash=current_hash,
                 is_active=True,
-            ).first()
-            if record is not None:
-                revoke_user_session(record, reason="user_logout")
+            ).update(
+                is_active=False,
+                revoked_at=timezone.now(),
+                revoked_reason="user_logout",
+            )
         logout(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -601,14 +679,15 @@ class ActiveSessionsView(APIView):
 
     def get(self, request):
         purge_expired_sessions(request.user)
+        current_hash = get_current_session_hash(request)
         current_key = request.session.session_key or ""
-        current_hash = hash_value(current_key) if current_key else ""
         if current_key and not UserSession.objects.filter(
             user=request.user,
             session_key_hash=current_hash,
             is_active=True,
         ).exists():
             register_tracked_session(request, request.user)
+            current_hash = get_current_session_hash(request)
 
         active = UserSession.objects.filter(user=request.user, is_active=True).order_by(
             "-last_seen_at"
@@ -641,8 +720,8 @@ class RevokeSessionView(APIView):
             id=session_id,
             user=request.user,
         )
-        current_key = request.session.session_key or ""
-        is_current = bool(current_key and record.session_key_hash == hash_value(current_key))
+        current_hash = get_current_session_hash(request)
+        is_current = bool(current_hash and record.session_key_hash == current_hash)
         if record.is_active:
             revoke_user_session(
                 record,
@@ -657,8 +736,7 @@ class RevokeOtherSessionsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-        current_key = request.session.session_key or ""
-        current_hash = hash_value(current_key) if current_key else ""
+        current_hash = get_current_session_hash(request)
         others = UserSession.objects.filter(user=request.user, is_active=True)
         if current_hash:
             others = others.exclude(session_key_hash=current_hash)
@@ -976,7 +1054,7 @@ class PasswordChangeView(APIView):
         )
 
 
-@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(csrf_exempt, name="dispatch")
 class ForgotPasswordView(APIView):
     """Generates a 10-minute hashed 6-digit OTP and emails it for password reset."""
 
@@ -1086,7 +1164,7 @@ class ForgotPasswordView(APIView):
         )
 
 
-@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(csrf_exempt, name="dispatch")
 class ResetPasswordView(APIView):
     """Verifies the hashed email OTP and updates the user's password."""
 
@@ -1152,7 +1230,7 @@ class ResetPasswordView(APIView):
         )
 
 
-@method_decorator(csrf_protect, name="dispatch")
+@method_decorator(csrf_exempt, name="dispatch")
 class CredentialPasswordChangeView(APIView):
     """Allows changing password directly from the login screen using old password."""
 

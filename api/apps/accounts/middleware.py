@@ -86,6 +86,17 @@ class SessionSecurityMiddleware:
         return response
 
     def __call__(self, request):
+        # When Authorization: Bearer <token> is sent, SignedTokenAuthentication
+        # validates the tracked UserSession independently of third-party cookies.
+        auth_header = request.META.get("HTTP_AUTHORIZATION") or ""
+        if auth_header.startswith("Bearer "):
+            response = self.get_response(request)
+            return self._rewrite_auth_error(
+                response,
+                getattr(request, "ds_session_end_reason", "expired"),
+                getattr(request, "ds_session_end_message", get_session_end_message("default")),
+            )
+
         user = getattr(request, "user", None)
         session_obj = getattr(request, "session", None)
         session_key = session_obj.session_key if session_obj else None

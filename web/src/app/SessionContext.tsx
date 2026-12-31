@@ -19,6 +19,7 @@ import {
   type RegistrationDetails,
 } from "../features/authentication/api";
 import { ApiError } from "../shared/api";
+import { clearAuthToken, getAuthToken, setAuthToken } from "../shared/authToken";
 import { setActiveLocalePrefs } from "../shared/formatters";
 
 type SessionContextValue = {
@@ -35,23 +36,78 @@ type SessionContextValue = {
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
+const CACHED_USER_KEY = "app-cached-session-v1";
+
+function readCachedUser(): AuthenticatedUser | null {
+  try {
+    const raw = window.localStorage.getItem(CACHED_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthenticatedUser;
+    if (parsed && parsed.authenticated === true && typeof parsed.username === "string") {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedUser(user: AuthenticatedUser | null) {
+  try {
+    if (!user) {
+      window.localStorage.removeItem(CACHED_USER_KEY);
+      return;
+    }
+    const slim: AuthenticatedUser = {
+      authenticated: true,
+      display_id: user.display_id,
+      username: user.username,
+      display_name: user.display_name,
+      auth_provider: user.auth_provider,
+      has_password: user.has_password,
+      avatar_url: user.avatar_url,
+      preferred_currency: user.preferred_currency,
+      preferred_timezone: user.preferred_timezone,
+      preferred_language: user.preferred_language,
+      accepted_terms_version: user.accepted_terms_version,
+      accepted_terms_at: user.accepted_terms_at,
+      email_verified: user.email_verified,
+      kyc_status: user.kyc_status,
+      digilocker_verified: user.digilocker_verified,
+      profile_completion: user.profile_completion,
+    };
+    window.localStorage.setItem(CACHED_USER_KEY, JSON.stringify(slim));
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
+}
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthenticatedUser | null>(null);
+  const initialCached = useRef<AuthenticatedUser | null>(readCachedUser());
+  const [user, setUser] = useState<AuthenticatedUser | null>(initialCached.current);
   const [csrfToken, setCsrfToken] = useState("");
-  const [loading, setLoading] = useState(true);
+  // If we have a cached user snapshot, render the app shell instantaneously (0ms)
+  // while verifying the session silently in the background!
+  const [loading, setLoading] = useState(initialCached.current === null);
   const [error, setError] = useState<string | null>(null);
-  const userFingerprintRef = useRef<string>("");
+  const userFingerprintRef = useRef<string>(
+    initialCached.current ? JSON.stringify(initialCached.current) : "",
+  );
   const lastSyncAtRef = useRef<number>(0);
   const syncInFlightRef = useRef<boolean>(false);
 
   const applySession = useCallback((session: AuthenticatedUser) => {
     setActiveLocalePrefs(session.preferred_currency, session.preferred_timezone);
+    if (session.auth_token) {
+      setAuthToken(session.auth_token);
+    }
     const nextFingerprint = JSON.stringify({
       ...session,
+      auth_token: undefined,
       account_recovered: undefined,
       recovered_message: undefined,
     });
+    writeCachedUser(session);
     if (nextFingerprint !== userFingerprintRef.current) {
       userFingerprintRef.current = nextFingerprint;
       setUser(session);
@@ -62,6 +118,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setUser((curr) => {
       if (!curr) return curr;
       const merged = { ...curr, ...patch };
+      writeCachedUser(merged);
       userFingerprintRef.current = JSON.stringify({
         ...merged,
         account_recovered: undefined,
@@ -81,6 +138,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       applySession(session);
     } else {
       userFingerprintRef.current = "";
+      writeCachedUser(null);
+      clearAuthToken();
       setUser(null);
       if (session.session_end_message) {
         setError(session.session_end_message);
@@ -108,6 +167,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           applySession(session);
         } else {
           userFingerprintRef.current = "";
+          writeCachedUser(null);
+          clearAuthToken();
           setUser(null);
           if (session.session_end_message) {
             setError(session.session_end_message);
@@ -145,6 +206,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (current) {
           setError(message);
         }
+        writeCachedUser(null);
+        clearAuthToken();
         return null;
       });
     }
@@ -255,11 +318,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }
 
   async function logout() {
+    const token = csrfToken;
+    const activeBearer = getAuthToken();
+    // Optimistically clear ALL local auth state synchronously (0ms perceived sign-out, zero race!)
     setError(null);
-    await logoutRequest(csrfToken);
     userFingerprintRef.current = "";
+    writeCachedUser(null);
+    clearAuthToken();
     setUser(null);
-    setCsrfToken(await fetchCsrfToken());
+    // End backend session & rotate CSRF quietly in the background using the captured Bearer token
+    void (async () => {
+      try {
+        await logoutRequest(token, activeBearer);
+      } catch {
+        // Backend session may already be expired; local sign-out already completed
+      }
+      try {
+        setCsrfToken(await fetchCsrfToken());
+      } catch {
+        // Will refetch on next login/register action
+      }
+    })();
   }
 
   return (

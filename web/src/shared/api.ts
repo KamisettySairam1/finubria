@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "./apiBaseUrl";
+import { getAuthToken } from "./authToken";
 
 export class ApiError extends Error {
   constructor(
@@ -16,6 +17,7 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   csrfToken?: string;
+  authTokenOverride?: string;
   signal?: AbortSignal;
 };
 
@@ -87,6 +89,8 @@ export async function apiRequest<Response>(
   options: RequestOptions = {},
 ): Promise<Response> {
   const headers = new Headers({ Accept: "application/json" });
+  const authToken = options.authTokenOverride ?? getAuthToken();
+  if (authToken) headers.set("Authorization", `Bearer ${authToken}`);
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
   if (options.csrfToken) headers.set("X-CSRFToken", options.csrfToken);
 

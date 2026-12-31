@@ -1,4 +1,5 @@
 import { apiRequest, fetchAllPages } from "../../shared/api";
+import { getAuthHeader } from "../../shared/authToken";
 import type { LifecyclePatch } from "../../shared/lifecycle";
 import type {
   CounterpartyOption,
@@ -148,7 +149,7 @@ export async function downloadImportTemplate(format: "csv" | "xlsx"): Promise<vo
   const apiBase = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/$/, "");
   const response = await fetch(
     `${apiBase}/finance/transactions/import/template/?format=${format}`,
-    { credentials: "include" },
+    { credentials: "include", headers: getAuthHeader() },
   );
   if (!response.ok) {
     throw new Error("Could not download template.");
@@ -174,7 +175,10 @@ export async function previewTransactionImport(
   const response = await fetch(`${apiBase}/finance/transactions/import/preview/`, {
     method: "POST",
     credentials: "include",
-    headers: csrfToken ? { "X-CSRFToken": csrfToken } : undefined,
+    headers: {
+      ...getAuthHeader(),
+      ...(csrfToken ? { "X-CSRFToken": csrfToken } : {}),
+    },
     body,
   });
   const data = await response.json().catch(() => ({}));

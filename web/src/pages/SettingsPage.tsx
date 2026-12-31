@@ -1,18 +1,19 @@
 import { Suspense, lazy, useEffect, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
+import { useProfile } from "../app/ProfileContext";
+import { useSubscription } from "../app/SubscriptionContext";
 import { useTheme } from "../app/ThemeContext";
 import { useSession } from "../app/SessionContext";
 import { LANGUAGE_OPTIONS, useI18n, type SupportedLanguage } from "../i18n/I18nContext";
 import { FormField, MoneyField, SelectField } from "../components/ui/FormField";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
-import { MoneyLoader } from "../components/ui/MoneyLoader";
 import { ActiveSessionsPanel } from "../features/authentication/ActiveSessionsPanel";
 import { KycVerificationPanel } from "../features/authentication/KycVerificationPanel";
 import {
   changePassword,
   deleteAccount,
-  getProfile,
   updateProfile,
   type UserProfile,
 } from "../features/authentication/api";
@@ -22,7 +23,6 @@ import {
   setActiveLocalePrefs,
 } from "../shared/formatters";
 import { ApiError } from "../shared/api";
-import { fetchMySubscription, type MySubscriptionResponse } from "../features/subscriptions/api";
 
 const SubscriptionsModal = lazy(() =>
   import("../features/subscriptions/SubscriptionsModal").then((m) => ({
@@ -56,15 +56,33 @@ export function SettingsPage() {
   const meta = getMeta("settings");
   const kycEnabled = isEnabled("kyc_verification");
   const sessionSecurityEnabled = isEnabled("session_security");
-  const { csrfToken, logout, refresh } = useSession();
+  const { user, csrfToken, logout, refresh } = useSession();
+  const { profile: preloadedProfile, setProfileData } = useProfile();
+  const { plans, currentSlug } = useSubscription();
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
-  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [accountActionOpen, setAccountActionOpen] = useState(false);
+  const [accountActionBusy, setAccountActionBusy] = useState<"disable" | "delete" | null>(null);
   const [plansOpen, setPlansOpen] = useState(false);
-  const [mySub, setMySub] = useState<MySubscriptionResponse | null>(null);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [savedProfile, setSavedProfile] = useState<UserProfile | null>(null);
-  const [profileLoading, setProfileLoading] = useState(true);
+  const activePlan = plans.find((p) => p.slug === currentSlug) ?? null;
+
+  const emptyProfileFallback: UserProfile = {
+    username: user?.username ?? "",
+    email: "",
+    first_name: (user?.display_name || "").split(/\s+/)[0] || "",
+    last_name: (user?.display_name || "").split(/\s+/).slice(1).join(" ") || "",
+    mobile_number: "",
+    annual_gross_income: null,
+    monthly_take_home_income: null,
+    pan_masked: null,
+    has_pan: false,
+    preferred_currency: user?.preferred_currency ?? "INR",
+    preferred_timezone: user?.preferred_timezone ?? "Asia/Kolkata",
+    preferred_language: user?.preferred_language ?? "en",
+  };
+
+  const [profile, setProfile] = useState<UserProfile>(preloadedProfile ?? emptyProfileFallback);
+  const [savedProfile, setSavedProfile] = useState<UserProfile | null>(preloadedProfile);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileFieldErrors, setProfileFieldErrors] = useState<Record<string, string>>({});
@@ -76,45 +94,27 @@ export function SettingsPage() {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSaving, setPasswordSaving] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    void getProfile().then(
-      (loadedProfile) => {
-        if (!active) return;
-        setProfile(loadedProfile);
-        setSavedProfile(loadedProfile);
-        setProfileLoading(false);
-      },
-      (requestError: unknown) => {
-        if (!active) return;
-        setProfileError(requestError instanceof Error ? requestError.message : "Profile could not be loaded.");
-        setProfileLoading(false);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
+  const isProfileDirty = Boolean(
+    savedProfile &&
+      (profile.username.trim() !== savedProfile.username.trim() ||
+        profile.email.trim() !== savedProfile.email.trim() ||
+        profile.first_name.trim() !== savedProfile.first_name.trim() ||
+        profile.last_name.trim() !== savedProfile.last_name.trim() ||
+        profile.mobile_number.trim() !== savedProfile.mobile_number.trim() ||
+        (profile.annual_gross_income ?? "") !== (savedProfile.annual_gross_income ?? "") ||
+        (profile.monthly_take_home_income ?? "") !== (savedProfile.monthly_take_home_income ?? "") ||
+        panNumber.trim() !== ""),
+  );
 
+  // Hydrate fields silently from preloaded ProfileContext without overwriting active local edits
   useEffect(() => {
-    let active = true;
-    const loadSub = () => {
-      void fetchMySubscription().then(
-        (res) => {
-          if (active) setMySub(res);
-        },
-        () => {
-          // ignore if unavailable
-        },
-      );
-    };
-    loadSub();
-    window.addEventListener("app:sync-tick", loadSub);
-    return () => {
-      active = false;
-      window.removeEventListener("app:sync-tick", loadSub);
-    };
-  }, []);
+    if (!preloadedProfile) return;
+    setSavedProfile(preloadedProfile);
+    if (!isProfileDirty && !profileSaving) {
+      setProfile(preloadedProfile);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preloadedProfile]);
 
   async function signOut() {
     setLogoutError(null);
@@ -127,32 +127,28 @@ export function SettingsPage() {
     }
   }
 
-  async function handleDeleteAccount() {
-    const ok = await confirm({
-      title: "Delete (disable) your account?",
-      message:
-        "Your account will be disabled and signed out on all devices. You can recover your old account anytime with all your data intact simply by signing in again.",
-      confirmLabel: "Delete account",
-      cancelLabel: "Keep account",
-    });
-    if (!ok) return;
-    setDeletingAccount(true);
+  async function handleAccountRemoval(mode: "disable" | "delete") {
+    setAccountActionBusy(mode);
     try {
-      const res = await deleteAccount(csrfToken);
-      showAlert(res.detail, "warning");
-      await refresh();
+      const res = await deleteAccount(csrfToken, mode);
+      setAccountActionOpen(false);
+      showAlert(res.detail, mode === "delete" ? "error" : "warning");
+      await logout();
     } catch (requestError) {
       showAlert(
-        requestError instanceof Error ? requestError.message : "Could not delete account.",
+        requestError instanceof Error
+          ? requestError.message
+          : mode === "delete"
+            ? "Could not delete account."
+            : "Could not disable account.",
         "error",
       );
     } finally {
-      setDeletingAccount(false);
+      setAccountActionBusy(null);
     }
   }
 
   async function saveLocalePref(nextCurrency: string, nextTimezone: string) {
-    if (!profile) return;
     try {
       const updated = await updateProfile(
         {
@@ -164,6 +160,7 @@ export function SettingsPage() {
       );
       setProfile(updated);
       setSavedProfile(updated);
+      setProfileData(updated);
       setActiveLocalePrefs(updated.preferred_currency, updated.preferred_timezone);
       await refresh();
       showAlert(`Updated preferences (${nextCurrency} · ${nextTimezone}).`, "success");
@@ -174,44 +171,6 @@ export function SettingsPage() {
       );
     }
   }
-
-  const isProfileDirty = Boolean(
-    profile &&
-      savedProfile &&
-      (profile.username.trim() !== savedProfile.username.trim() ||
-        profile.email.trim() !== savedProfile.email.trim() ||
-        profile.first_name.trim() !== savedProfile.first_name.trim() ||
-        profile.last_name.trim() !== savedProfile.last_name.trim() ||
-        profile.mobile_number.trim() !== savedProfile.mobile_number.trim() ||
-        (profile.annual_gross_income ?? "") !== (savedProfile.annual_gross_income ?? "") ||
-        (profile.monthly_take_home_income ?? "") !== (savedProfile.monthly_take_home_income ?? "") ||
-        panNumber.trim() !== ""),
-  );
-
-  // Sync profile updates made on another device when this tab is active (never clobber local edits)
-  useEffect(() => {
-    let active = true;
-    const onSync = () => {
-      if (isProfileDirty || profileSaving || document.visibilityState !== "visible") return;
-      void getProfile().then(
-        (latest) => {
-          if (!active) return;
-          setSavedProfile(latest);
-          setProfile((curr) =>
-            curr && JSON.stringify(curr) === JSON.stringify(latest) ? curr : latest,
-          );
-        },
-        () => {
-          // Ignore transient background sync errors
-        },
-      );
-    };
-    window.addEventListener("app:sync-tick", onSync);
-    return () => {
-      active = false;
-      window.removeEventListener("app:sync-tick", onSync);
-    };
-  }, [isProfileDirty, profileSaving]);
 
   const hasExistingPassword = profile?.has_password !== false;
   const isPasswordReady = Boolean(
@@ -238,6 +197,7 @@ export function SettingsPage() {
       );
       setProfile(updatedProfile);
       setSavedProfile(updatedProfile);
+      setProfileData(updatedProfile);
       setPanNumber("");
       showAlert("Your account details were saved.", "success");
       await refresh();
@@ -308,10 +268,8 @@ export function SettingsPage() {
         <div className="panel-heading form-panel-heading">
           <div><h2>{page.profile}</h2><p>{page.profileDescription}</p></div>
         </div>
-        {profileLoading && <MoneyLoader label={page.profileLoading} />}
         {profileError && <div className="inline-alert" role="alert">{profileError}</div>}
-        {profile && (
-          <form className="entity-form" onSubmit={(event) => void saveProfile(event)}>
+        <form className="entity-form" onSubmit={(event) => void saveProfile(event)}>
             <FormField
               id="profile-username"
               label="Username"
@@ -420,14 +378,13 @@ export function SettingsPage() {
               <button
                 className="primary-button"
                 type="submit"
-                disabled={!isProfileDirty || profileSaving || profileLoading}
+                disabled={!savedProfile || !isProfileDirty || profileSaving}
                 title={!isProfileDirty ? "Make a change before saving" : undefined}
               >
                 {profileSaving ? "Saving…" : page.saveProfile}
               </button>
             </div>
           </form>
-        )}
       </section>
       <section className="panel form-panel account-password-panel" data-search-target="password">
         <div className="panel-heading form-panel-heading">
@@ -493,7 +450,7 @@ export function SettingsPage() {
       </section>
       {kycEnabled && (
         <div data-search-target="kyc">
-          <KycVerificationPanel profile={profile} onUpdated={(next) => { setProfile(next); setSavedProfile(next); }} />
+          <KycVerificationPanel profile={profile} onUpdated={(next) => { setProfile(next); setSavedProfile(next); setProfileData(next); }} />
         </div>
       )}
       {sessionSecurityEnabled && <ActiveSessionsPanel />}
@@ -502,23 +459,23 @@ export function SettingsPage() {
           <div className="sub-settings-title-row">
             <h2>Subscription &amp; Plan</h2>
             <span className="sub-badge is-current">
-              {mySub?.plan?.name || "Plus"} · {mySub?.plan?.price_inr === 0 || !mySub ? "Free Beta" : `₹${Math.round(mySub.plan.price_inr)}/mo`}
+              {activePlan?.name || "Plus"} · {activePlan?.price_inr === 0 || !activePlan ? "Free Beta" : `₹${Math.round(activePlan.price_inr)}/mo`}
             </span>
           </div>
           <p>
-            {mySub?.plan
-              ? `${mySub.plan.max_devices} device${mySub.plan.max_devices === 1 ? "" : "s"} · ${
-                  mySub.plan.max_monthly_transactions === 0
+            {activePlan
+              ? `${activePlan.max_devices} device${activePlan.max_devices === 1 ? "" : "s"} · ${
+                  activePlan.max_monthly_transactions === 0
                     ? "Unlimited transactions"
-                    : `${mySub.plan.max_monthly_transactions} txns/mo`
+                    : `${activePlan.max_monthly_transactions} txns/mo`
                 } · ${
-                  mySub.plan.ai_queries_per_hour === 0
+                  activePlan.ai_queries_per_hour === 0
                     ? "AI locked"
-                    : mySub.plan.ai_queries_per_hour >= 9999
+                    : activePlan.ai_queries_per_hour >= 9999
                       ? "Unlimited AI"
-                      : `${mySub.plan.ai_queries_per_hour} AI queries/hr`
+                      : `${activePlan.ai_queries_per_hour} AI queries/hr`
                 }`
-              : "Enjoy Plus free during Beta — compare Free, Plus & upcoming Pro."}
+              : "Enjoy Plus free during Beta — compare Free, Plus & Pro."}
           </p>
         </div>
         <button
@@ -617,12 +574,85 @@ export function SettingsPage() {
           className="confirm-destructive-button"
           type="button"
           data-search-target="delete-account"
-          disabled={deletingAccount}
-          onClick={() => void handleDeleteAccount()}
+          disabled={accountActionBusy !== null}
+          onClick={() => setAccountActionOpen(true)}
         >
-          {deletingAccount ? "Disabling…" : t("settings.deleteAccount", "Delete account")}
+          {accountActionBusy === "disable"
+            ? "Disabling…"
+            : accountActionBusy === "delete"
+              ? "Deleting…"
+              : t("settings.deleteAccount", "Delete account")}
         </button>
       </div>
+
+      {accountActionOpen &&
+        createPortal(
+          <div
+            className="ds-modal-backdrop"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="account-remove-title"
+            onClick={() => {
+              if (!accountActionBusy) setAccountActionOpen(false);
+            }}
+          >
+            <div className="ds-modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+              <div className="ds-modal-header">
+                <h2 id="account-remove-title">Manage your account</h2>
+                <button
+                  className="icon-close-button"
+                  type="button"
+                  aria-label="Close"
+                  disabled={accountActionBusy !== null}
+                  onClick={() => setAccountActionOpen(false)}
+                >
+                  ×
+                </button>
+              </div>
+              <div className="ds-modal-body" style={{ display: "grid", gap: 10 }}>
+                <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55 }}>
+                  Choose what you would like to do with your account:
+                </p>
+                <div style={{ fontSize: 12.6, lineHeight: 1.5, opacity: 0.9, display: "grid", gap: 6 }}>
+                  <div>
+                    <strong>• Disable:</strong> Temporarily pauses your account and signs you out. You can recover all your data anytime by signing back in.
+                  </div>
+                  <div>
+                    <strong>• Delete permanently:</strong> Soft-deletes your account with no recovery option and frees your username &amp; email so you can sign up fresh later.
+                  </div>
+                </div>
+              </div>
+              <div className="ds-modal-footer" style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  disabled={accountActionBusy !== null}
+                  onClick={() => setAccountActionOpen(false)}
+                >
+                  Keep
+                </button>
+                <button
+                  className="secondary-button"
+                  type="button"
+                  style={{ borderColor: "#d97706", color: "#b45309" }}
+                  disabled={accountActionBusy !== null}
+                  onClick={() => void handleAccountRemoval("disable")}
+                >
+                  {accountActionBusy === "disable" ? "Disabling…" : "Disable"}
+                </button>
+                <button
+                  className="confirm-destructive-button"
+                  type="button"
+                  disabled={accountActionBusy !== null}
+                  onClick={() => void handleAccountRemoval("delete")}
+                >
+                  {accountActionBusy === "delete" ? "Deleting…" : "Delete"}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
       <Suspense fallback={null}>
         {plansOpen && (
           <SubscriptionsModal open={plansOpen} onClose={() => setPlansOpen(false)} />

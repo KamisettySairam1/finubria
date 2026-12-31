@@ -17,6 +17,7 @@ export type GoogleAuthConfig = {
 
 export type AuthenticatedUser = {
   authenticated: true;
+  auth_token?: string;
   display_id?: string;
   username: string;
   display_name: string;
@@ -211,8 +212,12 @@ export function register(
   });
 }
 
-export function logout(csrfToken: string): Promise<void> {
-  return apiRequest<void>("/auth/logout/", { method: "POST", csrfToken });
+export function logout(csrfToken: string, authTokenOverride?: string): Promise<void> {
+  return apiRequest<void>("/auth/logout/", {
+    method: "POST",
+    csrfToken,
+    authTokenOverride,
+  });
 }
 
 export function getProfile(signal?: AbortSignal): Promise<UserProfile> {
@@ -293,9 +298,13 @@ export function verifySignupEmailOtp(
   );
 }
 
-export function deleteAccount(csrfToken: string): Promise<{ detail: string }> {
-  return apiRequest<{ detail: string }>("/auth/account/delete/", {
+export function deleteAccount(
+  csrfToken: string,
+  mode: "disable" | "delete" = "disable",
+): Promise<{ detail: string; mode?: "disable" | "delete" }> {
+  return apiRequest<{ detail: string; mode?: "disable" | "delete" }>("/auth/account/delete/", {
     method: "POST",
+    body: { mode },
     csrfToken,
   });
 }

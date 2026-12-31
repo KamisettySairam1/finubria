@@ -69,11 +69,19 @@ def verify_google_id_token(id_token: str) -> dict:
     if not sub or not email:
         raise ValidationError({"credential": "Google token is missing account details."})
 
+    raw_name = (payload.get("name") or "").strip()
+    first_name = (payload.get("given_name") or "").strip()[:150]
+    last_name = (payload.get("family_name") or "").strip()[:150]
+    if not first_name and raw_name:
+        parts = raw_name.split(None, 1)
+        first_name = parts[0][:150]
+        if not last_name and len(parts) > 1:
+            last_name = parts[1][:150]
     return {
         "sub": sub,
         "email": email,
-        "first_name": (payload.get("given_name") or "").strip()[:150],
-        "last_name": (payload.get("family_name") or "").strip()[:150],
+        "first_name": first_name,
+        "last_name": last_name,
         "avatar_url": (payload.get("picture") or "").strip()[:500],
     }
 
