@@ -349,7 +349,9 @@ export function AccessPage({ mode }: AccessPageProps) {
   const cleanSignupEmail = email.trim().toLowerCase();
   const isValidSignupEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanSignupEmail);
   const hasValidSignupUsername = username.trim().length >= 3;
-  const hasValidSignupPassword = password.length >= 8;
+  const hasPasswordNumber = /\d/.test(password);
+  const hasPasswordSymbol = /[^A-Za-z0-9\s]/.test(password);
+  const hasValidSignupPassword = hasPasswordNumber && hasPasswordSymbol;
   const isSignupEmailVerified = signupEmailVerified && Boolean(signupVerificationToken);
   const canSubmitSignup =
     mode !== "register" ||
@@ -376,7 +378,13 @@ export function AccessPage({ mode }: AccessPageProps) {
       };
     }
     if (!hasValidSignupPassword) {
-      return { field: "password", message: "Password must be at least 8 characters." };
+      if (!hasPasswordNumber && !hasPasswordSymbol) {
+        return { field: "password", message: "Password must include at least 1 number and 1 symbol." };
+      }
+      if (!hasPasswordNumber) {
+        return { field: "password", message: "Password must include at least 1 number (0–9)." };
+      }
+      return { field: "password", message: "Password must include at least 1 symbol (e.g. ! @ # $ % & *)." };
     }
     if (!acceptedTerms) {
       return {
@@ -883,7 +891,6 @@ export function AccessPage({ mode }: AccessPageProps) {
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
                 error={fieldErrors.new_password}
-                minLength={8}
                 required
               />
               <FormField
@@ -894,7 +901,6 @@ export function AccessPage({ mode }: AccessPageProps) {
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 error={fieldErrors.confirm_password}
-                minLength={8}
                 required
               />
               <button
@@ -962,7 +968,6 @@ export function AccessPage({ mode }: AccessPageProps) {
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
               error={fieldErrors.new_password}
-              minLength={8}
               required
             />
             <FormField
@@ -973,7 +978,6 @@ export function AccessPage({ mode }: AccessPageProps) {
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
               error={fieldErrors.confirm_password}
-              minLength={8}
               required
             />
             <button
@@ -1145,13 +1149,12 @@ export function AccessPage({ mode }: AccessPageProps) {
                 if (fieldErrors.password) setFieldErrors((curr) => ({ ...curr, password: "" }));
               }}
               error={fieldErrors.password}
-              minLength={8}
               required
             />
             {mode === "register" && (
               <>
                 <p className="password-guidance">
-                  Use at least 8 characters and avoid a commonly used password.
+                  Any length — must include at least 1 number and 1 symbol (e.g. ! @ # $ % &amp; *).
                 </p>
                 <div className="auth-terms-row">
                   <label className="auth-terms-label" htmlFor="signup-accept-terms">
@@ -1190,7 +1193,7 @@ export function AccessPage({ mode }: AccessPageProps) {
                     {isSignupEmailVerified ? "✓" : "○"} Email verified
                   </span>
                   <span className={`auth-check-item${hasValidSignupPassword ? " is-done" : ""}`}>
-                    {hasValidSignupPassword ? "✓" : "○"} Password (8+ chars)
+                    {hasValidSignupPassword ? "✓" : "○"} 1 number &amp; 1 symbol
                   </span>
                   <span className={`auth-check-item${acceptedTerms ? " is-done" : ""}`}>
                     {acceptedTerms ? "✓" : "○"} Terms accepted
