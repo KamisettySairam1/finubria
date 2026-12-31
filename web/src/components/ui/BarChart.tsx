@@ -10,6 +10,7 @@ type BarChartProps = {
   description: string;
   items: BarChartItem[];
   emptyDescription: string;
+  loading?: boolean;
 };
 
 export function BarChart({
@@ -17,6 +18,7 @@ export function BarChart({
   description,
   items,
   emptyDescription,
+  loading = false,
 }: BarChartProps) {
   const maximum = Math.max(...items.map((item) => Number(item.value)), 0);
 
@@ -25,7 +27,22 @@ export function BarChart({
       <div className="panel-heading bar-chart-heading">
         <div><h2>{title}</h2><p>{description}</p></div>
       </div>
-      {items.length === 0 ? (
+      {loading ? (
+        <div className="bar-chart-skeleton" role="status" aria-live="polite" aria-label={`Loading ${title}`}>
+          {[78, 56, 40, 28].map((pct) => (
+            <div className="bar-chart-skeleton-row" key={pct} aria-hidden="true">
+              <div className="bar-chart-skeleton-head">
+                <span className="ov-shimmer bar-skel-label" />
+                <span className="ov-shimmer bar-skel-val" />
+              </div>
+              <div className="bar-chart-track">
+                <span className="ov-shimmer bar-skel-fill" style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+          ))}
+          <span className="chart-skeleton-badge is-bar">Loading spending breakdown…</span>
+        </div>
+      ) : items.length === 0 ? (
         <p className="bar-chart-empty">{emptyDescription}</p>
       ) : (
         <ul className="bar-chart-list">

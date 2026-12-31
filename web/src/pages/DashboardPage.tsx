@@ -290,6 +290,9 @@ export function DashboardPage() {
   const ownedBarPct =
     totalOwnedNum + totalOwedNum > 0 ? (totalOwnedNum / (totalOwnedNum + totalOwedNum)) * 100 : 50;
 
+  const isInitialLoading = loading && !summary;
+  const zeroMoney = formatMoney("0");
+
   return (
     <>
       {/* Calm personal greeting banner */}
@@ -349,18 +352,26 @@ export function DashboardPage() {
         </div>
       </section>
 
-      <PageStatus loading={loading} error={error} onRetry={() => void load(period)} />
+      <PageStatus loading={false} error={error} onRetry={() => void load(period)} />
 
-      {summary && !error && (
-        <div className={`ov-flow${refreshing ? " is-refreshing" : ""}`}>
-          {/* First-time user quick-start checklist (shown only when account is mostly empty) */}
-          {!guideDismissed &&
-            (baseMonthlyNum === 0 ||
-              (balanceNum === 0 &&
-                assetsNum === 0 &&
-                borrowedNum === 0 &&
-                lentNum === 0 &&
-                transactions.length === 0)) && (
+      <div className={`ov-flow${isInitialLoading ? " is-initial-loading" : ""}${refreshing ? " is-refreshing" : ""}`}>
+        {(isInitialLoading || refreshing) && !error && (
+          <div className="ov-sync-pill" role="status" aria-live="polite">
+            <span className="ov-sync-dot" aria-hidden="true" />
+            <span>{isInitialLoading ? "Syncing your latest numbers…" : "Updating period…"}</span>
+          </div>
+        )}
+
+        {/* First-time user quick-start checklist (wait until real data loads so existing users never see a flash) */}
+        {summary &&
+          !error &&
+          !guideDismissed &&
+          (baseMonthlyNum === 0 ||
+            (balanceNum === 0 &&
+              assetsNum === 0 &&
+              borrowedNum === 0 &&
+              lentNum === 0 &&
+              transactions.length === 0)) && (
               <section className="panel ov-onboarding-card" aria-label="Getting started">
                 <div className="ov-onboarding-head">
                   <div>
@@ -408,53 +419,77 @@ export function DashboardPage() {
                 label={isYear ? t("overview.yearlyRegularPay", "Regular income (YTD)") : t("overview.monthlyRegularPay", "Monthly regular pay")}
                 value={formatMoney(String(basePeriodNum))}
                 note={
-                  baseMonthlyNum > 0
-                    ? isYear
-                      ? `${formatMoney(String(baseMonthlyNum))}/mo × ${periodMonths} mo`
-                      : t("overview.recurringProfile", "Recurring from your profile pay")
-                    : "Not set yet in Profile"
+                  isInitialLoading
+                    ? "Loading your salary baseline…"
+                    : baseMonthlyNum > 0
+                      ? isYear
+                        ? `${formatMoney(String(baseMonthlyNum))}/mo × ${periodMonths} mo`
+                        : t("overview.recurringProfile", "Recurring from your profile pay")
+                      : "Not set yet in Profile"
                 }
-                tone={baseMonthlyNum > 0 ? "positive" : ""}
-                health={baseMonthlyNum > 0 ? { tone: "safe", label: t("overview.active", "Active") } : { tone: "warning", label: "Set pay" }}
+                tone={isInitialLoading ? "" : baseMonthlyNum > 0 ? "positive" : ""}
+                health={
+                  isInitialLoading
+                    ? undefined
+                    : baseMonthlyNum > 0
+                      ? { tone: "safe", label: t("overview.active", "Active") }
+                      : { tone: "warning", label: "Set pay" }
+                }
                 action={{ label: t("overview.updatePay", "Update pay →"), to: "/settings" }}
               />
               <KpiCard
                 label={isYear ? "Extra sources (YTD)" : t("overview.extraIncomeSources", "Extra income sources")}
                 value={formatMoney(String(additionalIncomeNum))}
                 note={
-                  additionalIncomeNum > 0
-                    ? isYear
-                      ? "Bonuses, freelance & one-time inflows this year"
-                      : "Bonuses, freelance & side income this month"
-                    : t("overview.noExtraIncome", "No extra income recorded this period")
+                  isInitialLoading
+                    ? "Checking extra income…"
+                    : additionalIncomeNum > 0
+                      ? isYear
+                        ? "Bonuses, freelance & one-time inflows this year"
+                        : "Bonuses, freelance & side income this month"
+                      : t("overview.noExtraIncome", "No extra income recorded this period")
                 }
-                tone={additionalIncomeNum > 0 ? "positive" : ""}
-                health={additionalIncomeNum > 0 ? { tone: "safe", label: "Bonus" } : { tone: "neutral", label: t("overview.optional", "Optional") }}
+                tone={isInitialLoading ? "" : additionalIncomeNum > 0 ? "positive" : ""}
+                health={
+                  isInitialLoading
+                    ? undefined
+                    : additionalIncomeNum > 0
+                      ? { tone: "safe", label: "Bonus" }
+                      : { tone: "neutral", label: t("overview.optional", "Optional") }
+                }
                 action={{ label: t("overview.addExtra", "+ Add extra"), onClick: () => setExtraIncomeOpen(true) }}
               />
               <KpiCard
                 label={isYear ? "Total spent (YTD)" : t("overview.expensesRecorded", "Expenses recorded")}
                 value={formatMoney(String(expensesNum))}
                 note={
-                  totalIncomeNum > 0
-                    ? `${Math.round((expensesNum / totalIncomeNum) * 100)}% of total ${isYear ? "yearly" : "monthly"} income`
-                    : `Recorded expenses this ${isYear ? "year" : "month"}`
+                  isInitialLoading
+                    ? "Calculating recorded spend…"
+                    : totalIncomeNum > 0
+                      ? `${Math.round((expensesNum / totalIncomeNum) * 100)}% of total ${isYear ? "yearly" : "monthly"} income`
+                      : `Recorded expenses this ${isYear ? "year" : "month"}`
                 }
-                tone="negative"
-                health={spendHealth}
+                tone={isInitialLoading ? "" : "negative"}
+                health={isInitialLoading ? undefined : spendHealth}
                 action={{ label: t("overview.viewSpend", "View spend →"), to: "/transactions" }}
               />
               <KpiCard
                 label={isYear ? t("overview.leftOverYear", "Left over (YTD)") : t("overview.leftOverMonth", "Left over this month")}
                 value={formatMoney(String(leftOverNum))}
-                note={`Savings rate: ${savingsRateNum.toFixed(1)}% (target 20%+)`}
+                note={
+                  isInitialLoading
+                    ? "Calculating savings rate…"
+                    : `Savings rate: ${savingsRateNum.toFixed(1)}% (target 20%+)`
+                }
                 health={
-                  totalIncomeNum > 0
-                    ? {
-                        ...cashHealth,
-                        label: cashHealth.tone === "safe" ? t("overview.healthy", cashHealth.label) : cashHealth.tone === "danger" ? t("overview.deficit", cashHealth.label) : cashHealth.label,
-                      }
-                    : rateHealth
+                  isInitialLoading
+                    ? undefined
+                    : totalIncomeNum > 0
+                      ? {
+                          ...cashHealth,
+                          label: cashHealth.tone === "safe" ? t("overview.healthy", cashHealth.label) : cashHealth.tone === "danger" ? t("overview.deficit", cashHealth.label) : cashHealth.label,
+                        }
+                      : rateHealth
                 }
               />
             </div>
@@ -563,7 +598,7 @@ export function DashboardPage() {
             </div>
           </section>
 
-          {/* 3. Charts strictly matching selected period */}
+          {/* 3. Charts strictly matching selected period (dedicated chart loaders keep layout steady) */}
           <div className="overview-chart-grid overview-primary-charts">
             <LineChart
               title={isYear ? `${t("overview.cashFlow", "Cash flow")} (${t("overview.yearly", "Yearly")})` : t("overview.cashFlow", reportPage.chartTitle)}
@@ -574,6 +609,7 @@ export function DashboardPage() {
               }
               points={chartPoints}
               series={chartSeries}
+              loading={isInitialLoading}
               emptyDescription={reportPage.emptyChartDescription}
             />
             <BarChart
@@ -583,10 +619,11 @@ export function DashboardPage() {
                   ? `Recorded expenses by category for ${periodLabel}.`
                   : "Recorded expenses by category this month."
               }
-              items={summary.category_breakdown.map((item) => ({
+              items={(summary?.category_breakdown ?? []).map((item) => ({
                 label: item.category,
                 value: item.amount,
               }))}
+              loading={isInitialLoading}
               emptyDescription="Expense categories will appear here as you record spending."
             />
           </div>
@@ -605,10 +642,12 @@ export function DashboardPage() {
                 <h2 id="networth-heading">{t("overview.netWorth", "Net Worth")}</h2>
                 <span className="ov-period-pill">{t("overview.allTime", "All-time")}</span>
               </div>
-              <div className={`ov-nw-total tone-${netHealth.tone}`}>
+              <div className={`ov-nw-total tone-${isInitialLoading ? "neutral" : netHealth.tone}`}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
                   <span>{t("overview.netWorth", "Net Worth")}</span>
-                  <span className={`health-badge health-${netHealth.tone}`}>{netHealth.label}</span>
+                  {!isInitialLoading && (
+                    <span className={`health-badge health-${netHealth.tone}`}>{netHealth.label}</span>
+                  )}
                 </div>
                 <strong>{formatMoney(String(netPositionNum))}</strong>
               </div>
@@ -626,15 +665,15 @@ export function DashboardPage() {
                 </div>
                 <div className="ov-nw-row">
                   <span>Bank &amp; cash accounts</span>
-                  <strong>{formatMoney(summary.balance)}</strong>
+                  <strong>{summary ? formatMoney(summary.balance) : zeroMoney}</strong>
                 </div>
                 <div className="ov-nw-row">
                   <span>Assets &amp; investments</span>
-                  <strong>{formatMoney(summary.assets)}</strong>
+                  <strong>{summary ? formatMoney(summary.assets) : zeroMoney}</strong>
                 </div>
                 <div className="ov-nw-row">
                   <span>Loans owed to you (Lent)</span>
-                  <strong>{formatMoney(summary.lent)}</strong>
+                  <strong>{summary ? formatMoney(summary.lent) : zeroMoney}</strong>
                 </div>
                 <Link className="text-link ov-nw-link" to="/finance">
                   Manage accounts &amp; assets →
@@ -648,11 +687,11 @@ export function DashboardPage() {
                 </div>
                 <div className="ov-nw-row">
                   <span>Loans you owe (Borrowed)</span>
-                  <strong>{formatMoney(summary.borrowed)}</strong>
+                  <strong>{summary ? formatMoney(summary.borrowed) : zeroMoney}</strong>
                 </div>
                 <div className="ov-nw-row">
                   <span>Other liabilities</span>
-                  <strong>{formatMoney(summary.liabilities)}</strong>
+                  <strong>{summary ? formatMoney(summary.liabilities) : zeroMoney}</strong>
                 </div>
                 <div className="ov-nw-row ov-nw-note-row">
                   <span>Formula: Owned − Owed = Net Worth</span>
@@ -666,14 +705,13 @@ export function DashboardPage() {
             <div className="ov-profile-strip">
               <span>
                 <strong>Profile salary baseline:</strong>{" "}
-                Annual gross {summary.annual_gross_income === null ? "not set" : formatMoney(summary.annual_gross_income)} · Monthly take-home{" "}
-                {summary.monthly_take_home_income === null ? "not set" : formatMoney(summary.monthly_take_home_income)}
+                Annual gross {!summary ? zeroMoney : summary.annual_gross_income === null ? "not set" : formatMoney(summary.annual_gross_income)} · Monthly take-home{" "}
+                {!summary ? zeroMoney : summary.monthly_take_home_income === null ? "not set" : formatMoney(summary.monthly_take_home_income)}
               </span>
               <Link className="text-link" to="/settings">Update monthly pay →</Link>
             </div>
           </section>
-        </div>
-      )}
+      </div>
 
       {/* 5. Recent Transactions */}
       <section className="panel transactions-panel overview-transactions">
@@ -700,7 +738,17 @@ export function DashboardPage() {
             <Link className="text-link" to="/transactions">View all <span aria-hidden="true">→</span></Link>
           </div>
         </div>
-        {loading || error ? null : (
+        {error ? null : loading && transactions.length === 0 ? (
+          <div className="ov-table-skeleton" role="status" aria-live="polite" aria-label="Loading recent transactions">
+            {[0, 1, 2].map((idx) => (
+              <div className="ov-table-skel-row" key={idx} aria-hidden="true">
+                <span className="ov-shimmer" />
+                <span className="ov-shimmer" style={{ width: `${idx === 1 ? 65 : 82}%` }} />
+                <span className="ov-shimmer" />
+              </div>
+            ))}
+          </div>
+        ) : (
           <DataTable
             columns={transactionColumns}
             rows={transactions}

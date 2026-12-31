@@ -1652,8 +1652,8 @@ body[data-theme="dark"] .unsaved-dialog-body .unsaved-dialog-hint {
 .update-prompt-message {
   margin: 0;
   color: #4b5e7a;
-  font-size: 12px;
-  line-height: 1.5;
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 
 body[data-theme="dark"] .update-prompt-icon {

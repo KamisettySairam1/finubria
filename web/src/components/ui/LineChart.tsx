@@ -21,6 +21,7 @@ type LineChartProps = {
   points: ChartPoint[];
   series: ChartSeries[];
   emptyDescription: string;
+  loading?: boolean;
 };
 
 function niceMaxValue(rawMax: number): number {
@@ -43,6 +44,7 @@ export function LineChart({
   points,
   series,
   emptyDescription,
+  loading = false,
 }: LineChartProps) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
@@ -93,7 +95,26 @@ export function LineChart({
         </div>
       </div>
 
-      {points.length < 2 ? (
+      {loading ? (
+        <div className="chart-skeleton" role="status" aria-live="polite" aria-label={`Loading ${title}`}>
+          <div className="chart-skeleton-grid" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+          </div>
+          <svg
+            className="chart-skeleton-wave"
+            viewBox="0 0 600 180"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path d="M 0 130 C 80 110, 140 60, 220 82 C 300 104, 360 44, 440 68 C 510 88, 560 54, 600 42" />
+            <path className="is-secondary" d="M 0 148 C 90 138, 160 118, 250 128 C 340 138, 420 96, 510 112 C 560 120, 580 104, 600 98" />
+          </svg>
+          <span className="chart-skeleton-badge">Loading chart…</span>
+        </div>
+      ) : points.length < 2 ? (
         <div className="chart-empty-state">{emptyDescription}</div>
       ) : (
         <div className="chart-plot" onMouseLeave={() => setHoveredIndex(null)}>
