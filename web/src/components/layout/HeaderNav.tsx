@@ -3,6 +3,7 @@ import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import SvgIcon from "@mui/material/SvgIcon";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
 import { useSession } from "../../app/SessionContext";
+import { useSubscription } from "../../app/SubscriptionContext";
 import { useTheme } from "../../app/ThemeContext";
 import { LANGUAGE_OPTIONS, useI18n } from "../../i18n/I18nContext";
 import { useConfirmDialog } from "../ui/ConfirmDialogService";
@@ -10,7 +11,6 @@ import { useModalScrollLock } from "../ui/useModalScrollLock";
 import { AppTooltip } from "../ui/Tooltip";
 import { useReport } from "../../features/complaints/ReportModal";
 import { NotificationsMenu } from "../../features/notifications/NotificationsMenu";
-import { fetchMySubscription } from "../../features/subscriptions/api";
 import type { PlatformModalRequest } from "../../features/platform/GlobalSearchModal";
 import { MobileBottomNav } from "./MobileBottomNav";
 import { MobileMoreSheet } from "./MobileMoreSheet";
@@ -76,6 +76,7 @@ const FEEDBACK_FORM_URL =
 
 export function HeaderNav() {
   const { user, logout } = useSession();
+  const { currentPlanName: planName } = useSubscription();
   const { features, isEnabled, getMeta, getLabel } = useFeatureConfig();
   const { theme, toggleTheme } = useTheme();
   const { language, setLanguage, t } = useI18n();
@@ -95,28 +96,15 @@ export function HeaderNav() {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [plansOpen, setPlansOpen] = useState(false);
-  const [planName, setPlanName] = useState("Plus");
   const navRef = useRef<HTMLElement>(null);
 
+  // Idle-prefetch SubscriptionsModal chunk so opening the plans popup is instantaneous
   useEffect(() => {
     if (!user) return;
-    let active = true;
-    const loadPlan = () => {
-      void fetchMySubscription().then(
-        (res) => {
-          if (active && res?.plan?.name) setPlanName(res.plan.name);
-        },
-        () => {
-          // keep fallback label on transient error
-        },
-      );
-    };
-    loadPlan();
-    window.addEventListener("app:sync-tick", loadPlan);
-    return () => {
-      active = false;
-      window.removeEventListener("app:sync-tick", loadPlan);
-    };
+    const timer = window.setTimeout(() => {
+      void import("../../features/subscriptions/SubscriptionsModal");
+    }, 1200);
+    return () => window.clearTimeout(timer);
   }, [user]);
 
   const closeMobile = useCallback(() => setMobileOpen(false), []);

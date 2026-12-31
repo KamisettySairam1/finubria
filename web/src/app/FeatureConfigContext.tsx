@@ -241,6 +241,24 @@ export const DEFAULT_FEATURE_CONFIG: FeatureMap = {
         "Set due-date alerts and send timely Email or WhatsApp follow-ups.",
     },
   },
+  notes: {
+    feature_key: "notes",
+    module_key: "tools",
+    is_enabled: true,
+    is_public: false,
+    sort_order: 55,
+    config: {
+      display_name: "Notes",
+      module_label: "Tools",
+      route: "/notes",
+      icon: "📝",
+      eyebrow: "PERSONAL SCRATCHPAD",
+      title: "Notes",
+      description: "Private finance & daily notes",
+      subtitle:
+        "Capture unlimited ideas, receipts, budgets & reminders — mobile Notes style.",
+    },
+  },
   settings: {
     feature_key: "settings",
     module_key: "account",

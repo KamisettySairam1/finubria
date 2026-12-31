@@ -24,6 +24,7 @@ class SubscriptionPlan(models.Model):
     max_monthly_transactions = models.PositiveIntegerField(default=0)  # 0 = unlimited
     max_monthly_posts = models.PositiveIntegerField(default=5)  # 0 = unlimited
     max_groups = models.PositiveIntegerField(default=2)  # 0 = unlimited (future scope)
+    max_notes = models.PositiveIntegerField(default=10)  # 0 = unlimited
     max_monthly_email_reminders = models.PositiveIntegerField(default=5)
     allowed_languages = models.JSONField(default=list, blank=True)  # ["en", "hi", "te"]
     # List of {"label": "...", "value": "Unlimited", "included": true, "status": "live"|"soon"}

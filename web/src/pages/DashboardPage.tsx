@@ -104,11 +104,15 @@ function KpiCard({
 }
 
 export function DashboardPage() {
-  const { csrfToken } = useSession();
+  const { user, csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
   const { getMeta } = useFeatureConfig();
   const { t } = useI18n();
   const meta = getMeta("overview");
+  const hourNow = new Date().getHours();
+  const greetingPrefix =
+    hourNow < 12 ? "Good morning" : hourNow < 17 ? "Good afternoon" : "Good evening";
+  const firstName = (user?.display_name || "there").split(/\s+/)[0];
 
   const [period, setPeriod] = useState<SummaryPeriod>("month");
   const [summary, setSummary] = useState<FinancialSummary | null>(null);
@@ -288,6 +292,17 @@ export function DashboardPage() {
 
   return (
     <>
+      {/* Calm personal greeting banner */}
+      <section className="ov-greeting-strip" aria-label="Welcome">
+        <div className="ov-greeting-copy">
+          <strong>{greetingPrefix}, {firstName}</strong>
+          <span>{periodLabel} · Calm snapshot of your income, spend &amp; everyday tools.</span>
+        </div>
+        <Link className="ov-greeting-pill" to="/settings">
+          Preferences <span aria-hidden="true">↗</span>
+        </Link>
+      </section>
+
       {/* 1. Compact Header Row + Period Switcher (minimal text, max room for numbers) */}
       <section className="overview-header ov-top-bar">
         <div className="ov-title-row">
@@ -465,6 +480,86 @@ export function DashboardPage() {
                 <small>{leftOverNum >= 0 ? t("overview.remaining", "Remaining") : t("overview.shortfall", "Shortfall")}</small>
                 <strong>{formatMoney(String(leftOverNum))}</strong>
               </span>
+            </div>
+          </section>
+
+          {/* Explore Finubria Ecosystem Band (calm horizontal carousel on mobile, 6-up grid on desktop) */}
+          <section className="ov-explore-band" aria-label="Explore Finubria tools">
+            <div className="ov-explore-head">
+              <div>
+                <h2>Explore your money tools</h2>
+                <p>Everyday shortcuts, all in one calm place</p>
+              </div>
+            </div>
+            <div className="ov-explore-grid">
+              <Link className="ov-explore-card" to="/notes">
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-amber" aria-hidden="true">📝</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>{t("notes.title", "Notes")}</strong>
+                  <small>Unlimited text</small>
+                </div>
+              </Link>
+              <button
+                type="button"
+                className="ov-explore-card"
+                onClick={() => window.dispatchEvent(new CustomEvent("app:open-calculator"))}
+              >
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-sky" aria-hidden="true">🧮</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>EMI &amp; Return</strong>
+                  <small>Pay or earn</small>
+                </div>
+              </button>
+              <button
+                type="button"
+                className="ov-explore-card"
+                onClick={() => setBulkImportOpen(true)}
+              >
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-mint" aria-hidden="true">📄</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>Bulk Import</strong>
+                  <small>PDF, Excel, CSV</small>
+                </div>
+              </button>
+              <Link className="ov-explore-card" to="/reminders">
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-rose" aria-hidden="true">◷</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>{t("nav.item.reminders", "Reminders")}</strong>
+                  <small>Dues &amp; alerts</small>
+                </div>
+              </Link>
+              <Link className="ov-explore-card" to="/loans">
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-teal" aria-hidden="true">▤</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>{t("nav.item.loans", "Loans")}</strong>
+                  <small>EMIs &amp; lent</small>
+                </div>
+              </Link>
+              <Link className="ov-explore-card" to="/blogs">
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-violet" aria-hidden="true">📰</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>Pulse Blogs</strong>
+                  <small>Tax, GST, RBI</small>
+                </div>
+              </Link>
             </div>
           </section>
 

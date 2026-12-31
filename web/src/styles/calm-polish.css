@@ -1,0 +1,434 @@
+/* ===== Finubria Calm & Airy Visual Polish (Light & Dark) ===== */
+/* Inspired by calm, low-fatigue modern mobile apps: soft surfaces,
+   generous radii, whisper-light borders, and relaxed eye contrast. */
+
+:root {
+  --calm-canvas: #f5f7fb;
+  --calm-surface: #ffffff;
+  --calm-border: rgba(15, 32, 61, 0.065);
+  --calm-shadow: 0 8px 28px rgba(15, 32, 61, 0.048);
+  --calm-shadow-sm: 0 4px 16px rgba(15, 32, 61, 0.04);
+  --calm-radius: 20px;
+}
+
+body:not([data-theme="dark"]) {
+  background:
+    radial-gradient(ellipse 80% 40% at 15% -5%, rgba(14, 165, 233, 0.07), transparent 60%),
+    radial-gradient(ellipse 70% 40% at 90% -5%, rgba(16, 185, 129, 0.07), transparent 55%),
+    var(--calm-canvas);
+}
+
+body[data-theme="dark"] {
+  --calm-canvas: #0d1422;
+  --calm-surface: #141e30;
+  --calm-border: rgba(148, 179, 224, 0.12);
+  --calm-shadow: 0 10px 30px rgba(4, 9, 20, 0.34);
+  --calm-shadow-sm: 0 4px 16px rgba(4, 9, 20, 0.24);
+  background:
+    radial-gradient(ellipse 85% 45% at 18% -5%, rgba(20, 184, 166, 0.09), transparent 62%),
+    radial-gradient(ellipse 70% 45% at 88% -5%, rgba(99, 102, 241, 0.1), transparent 58%),
+    var(--calm-canvas);
+}
+
+/* Lighter, calmer frosted top bar */
+.fuse-header {
+  background: rgba(255, 255, 255, 0.86) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  border-bottom: 1px solid var(--calm-border) !important;
+  box-shadow: 0 2px 14px rgba(15, 32, 61, 0.03) !important;
+}
+
+body[data-theme="dark"] .fuse-header {
+  background: rgba(16, 24, 40, 0.86) !important;
+  border-bottom: 1px solid rgba(148, 179, 224, 0.1) !important;
+  box-shadow: 0 4px 18px rgba(4, 9, 20, 0.28) !important;
+}
+
+/* Soft, airy cards — replacing heavy bordered boxes */
+.panel,
+.ov-kpi-card,
+.overview-metric,
+.blog-card,
+.sub-card,
+.note-card,
+.notes-sidebar,
+.notes-editor-pane,
+.ov-onboarding-card {
+  border-radius: var(--calm-radius) !important;
+  border-color: var(--calm-border) !important;
+  box-shadow: var(--calm-shadow-sm) !important;
+}
+
+.ov-kpi-card,
+.overview-metric {
+  background: var(--calm-surface) !important;
+  transition: transform 0.16s ease, box-shadow 0.18s ease !important;
+}
+
+.ov-kpi-card:hover,
+.overview-metric:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--calm-shadow) !important;
+}
+
+body[data-theme="dark"] .panel,
+body[data-theme="dark"] .ov-kpi-card,
+body[data-theme="dark"] .overview-metric,
+body[data-theme="dark"] .blog-card,
+body[data-theme="dark"] .sub-card,
+body[data-theme="dark"] .ov-onboarding-card {
+  background: var(--calm-surface) !important;
+  border-color: var(--calm-border) !important;
+}
+
+body[data-theme="dark"] .ov-kpi-card strong,
+body[data-theme="dark"] .overview-metric strong,
+body[data-theme="dark"] h1,
+body[data-theme="dark"] h2,
+body[data-theme="dark"] h3 {
+  color: #eef3fb;
+}
+
+/* Soft rounded modals */
+.ds-modal {
+  border-radius: 22px !important;
+  border: 1px solid var(--calm-border) !important;
+  box-shadow: 0 24px 64px rgba(10, 22, 46, 0.18) !important;
+}
+
+body[data-theme="dark"] .ds-modal {
+  background: #141e30 !important;
+  border-color: rgba(148, 179, 224, 0.14) !important;
+}
+
+/* Friendly pill toggles & controls */
+.ov-period-switch {
+  border-radius: 999px !important;
+  border-color: var(--calm-border) !important;
+  padding: 3px !important;
+  background: rgba(255, 255, 255, 0.72) !important;
+}
+
+body[data-theme="dark"] .ov-period-switch {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+.ov-period-btn {
+  border-radius: 999px !important;
+}
+
+.ov-period-pill {
+  border-radius: 999px !important;
+  font-weight: 600 !important;
+}
+
+/* Personal calm greeting banner (compact on desktop, welcoming hero on mobile) */
+.ov-greeting-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  border-radius: 20px;
+  background: linear-gradient(125deg, #e8f4ff 0%, #eafaf3 60%, #f3f0ff 100%);
+  border: 1px solid rgba(15, 76, 92, 0.08);
+  box-shadow: var(--calm-shadow-sm);
+}
+
+body[data-theme="dark"] .ov-greeting-strip {
+  background: linear-gradient(125deg, #13253a 0%, #112a2b 60%, #1f1c38 100%);
+  border-color: rgba(148, 179, 224, 0.14);
+}
+
+.ov-greeting-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ov-greeting-copy strong {
+  font-size: 1.04rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #0f2942;
+}
+
+.ov-greeting-copy span {
+  font-size: 0.8rem;
+  color: #4f647d;
+}
+
+body[data-theme="dark"] .ov-greeting-copy strong {
+  color: #eef4fc;
+}
+
+body[data-theme="dark"] .ov-greeting-copy span {
+  color: #9cb0ca;
+}
+
+.ov-greeting-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 32, 61, 0.09);
+  background: rgba(255, 255, 255, 0.88);
+  color: #0f2942;
+  font-size: 0.78rem;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+  box-shadow: 0 2px 8px rgba(15, 32, 61, 0.06);
+}
+
+.ov-greeting-pill:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(15, 32, 61, 0.1);
+}
+
+body[data-theme="dark"] .ov-greeting-pill {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(148, 179, 224, 0.2);
+  color: #e6eefb;
+}
+
+/* ===== Explore Finubria Ecosystem Card (Calm Emerald-Indigo Band) ===== */
+.ov-explore-band {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 20px;
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 92% 12%, rgba(45, 212, 191, 0.28), transparent 44%),
+    radial-gradient(circle at 12% 95%, rgba(99, 102, 241, 0.26), transparent 48%),
+    linear-gradient(135deg, #0d4354 0%, #163765 56%, #2c2a6b 100%);
+  color: #ffffff;
+  box-shadow: 0 14px 36px rgba(13, 45, 76, 0.16);
+}
+
+body[data-theme="dark"] .ov-explore-band {
+  background:
+    radial-gradient(circle at 92% 12%, rgba(45, 212, 191, 0.2), transparent 44%),
+    radial-gradient(circle at 12% 95%, rgba(99, 102, 241, 0.22), transparent 48%),
+    linear-gradient(135deg, #0e2e3d 0%, #142748 56%, #201f4c 100%);
+  border: 1px solid rgba(148, 179, 224, 0.16);
+  box-shadow: 0 14px 36px rgba(4, 9, 20, 0.42);
+}
+
+.ov-explore-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ov-explore-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: #ffffff !important;
+}
+
+.ov-explore-head p {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: rgba(226, 238, 250, 0.82);
+}
+
+.ov-explore-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ov-explore-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 12px 12px;
+  min-height: 98px;
+  border-radius: 18px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.96);
+  color: #13223b;
+  text-decoration: none;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(7, 22, 46, 0.12);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ov-explore-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(7, 22, 46, 0.2);
+}
+
+.ov-explore-card:active {
+  transform: scale(0.97);
+}
+
+body[data-theme="dark"] .ov-explore-card {
+  background: rgba(21, 33, 54, 0.92);
+  color: #eef3fb;
+  border: 1px solid rgba(148, 179, 224, 0.16);
+}
+
+.ov-explore-icon-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ov-explore-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.ov-explore-icon.tone-mint { background: #e6f9f0; color: #0f8a57; }
+.ov-explore-icon.tone-sky { background: #e8f3ff; color: #1d5bd6; }
+.ov-explore-icon.tone-amber { background: #fff5df; color: #b4690e; }
+.ov-explore-icon.tone-violet { background: #f2edff; color: #6d28d9; }
+.ov-explore-icon.tone-rose { background: #ffedf1; color: #c43658; }
+.ov-explore-icon.tone-teal { background: #e4f8f7; color: #0d7b7b; }
+
+body[data-theme="dark"] .ov-explore-icon.tone-mint { background: rgba(16, 185, 129, 0.18); color: #6ee7b7; }
+body[data-theme="dark"] .ov-explore-icon.tone-sky { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+body[data-theme="dark"] .ov-explore-icon.tone-amber { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+body[data-theme="dark"] .ov-explore-icon.tone-violet { background: rgba(139, 92, 246, 0.22); color: #c4b5fd; }
+body[data-theme="dark"] .ov-explore-icon.tone-rose { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+body[data-theme="dark"] .ov-explore-icon.tone-teal { background: rgba(20, 184, 166, 0.2); color: #5eead4; }
+
+.ov-explore-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #f1f5fb;
+  color: #4f647d;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+body[data-theme="dark"] .ov-explore-arrow {
+  background: rgba(255, 255, 255, 0.08);
+  color: #b7c8df;
+}
+
+.ov-explore-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ov-explore-copy strong {
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ov-explore-copy small {
+  font-size: 0.71rem;
+  color: #60728b;
+  line-height: 1.2;
+}
+
+body[data-theme="dark"] .ov-explore-copy small {
+  color: #96a8c4;
+}
+
+/* Mobile-first serene polish */
+@media (max-width: 900px) {
+  .mbn-bar {
+    border-top: 0 !important;
+    border-radius: 22px 22px 0 0 !important;
+    box-shadow: 0 -8px 28px rgba(15, 32, 61, 0.085) !important;
+  }
+
+  body[data-theme="dark"] .mbn-bar {
+    background: rgba(18, 27, 45, 0.95) !important;
+    box-shadow: 0 -8px 30px rgba(4, 9, 20, 0.45) !important;
+  }
+
+  .ov-greeting-strip {
+    padding: 13px 14px;
+    border-radius: 18px;
+  }
+
+  .ov-greeting-copy strong {
+    font-size: 0.98rem;
+  }
+
+  .ov-greeting-pill {
+    padding: 6px 11px;
+    font-size: 0.74rem;
+  }
+
+  .ov-explore-band {
+    padding: 16px 14px 18px;
+    border-radius: 22px;
+  }
+
+  .ov-explore-head h2 {
+    font-size: 1.05rem;
+  }
+
+  /* Smooth native horizontal carousel on mobile! */
+  .ov-explore-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    gap: 10px;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+
+  .ov-explore-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ov-explore-card {
+    flex: 0 0 132px;
+    min-height: 104px;
+    scroll-snap-align: start;
+    border-radius: 18px;
+  }
+
+  .ov-kpi-grid {
+    gap: 10px !important;
+  }
+
+  .ov-kpi-card {
+    padding: 14px !important;
+    border-radius: 18px !important;
+  }
+}
+
+@media (max-width: 1120px) and (min-width: 901px) {
+  .ov-explore-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

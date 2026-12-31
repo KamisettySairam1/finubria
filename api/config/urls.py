@@ -22,4 +22,5 @@ urlpatterns = [
     path("api/v1/content/", include("apps.platform_content.urls")),
     path("api/v1/subscriptions/", include("apps.subscriptions.urls")),
     path("api/v1/blogs/", include("apps.blogs.urls")),
+    path("api/v1/notes/", include("apps.notes.urls")),
 ]

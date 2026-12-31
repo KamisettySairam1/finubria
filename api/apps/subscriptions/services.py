@@ -57,6 +57,7 @@ def serialize_plan(plan: SubscriptionPlan) -> dict:
         "max_monthly_transactions": plan.max_monthly_transactions,
         "max_monthly_posts": plan.max_monthly_posts,
         "max_groups": plan.max_groups,
+        "max_notes": plan.max_notes,
         "max_monthly_email_reminders": plan.max_monthly_email_reminders,
         "allowed_languages": plan.allowed_languages or ["en"],
         "features": plan.features or [],

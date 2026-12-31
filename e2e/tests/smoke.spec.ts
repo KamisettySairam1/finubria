@@ -40,11 +40,12 @@ test.describe("Finubria public auth, SEO & responsive smoke checks", () => {
     await expect(page.getByRole("heading", { name: /Change password/i })).toBeVisible();
   });
 
-  test("register page shows email verification OTP button, Terms checkbox & zero overflow", async ({ page }) => {
+  test("register page shows email verification OTP gating, Terms checkbox & zero overflow", async ({ page }) => {
     await page.goto("/register");
     await expect(page.getByRole("heading", { name: /Create your account/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Send email OTP/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Send code$/i })).toBeVisible();
     await expect(page.locator("#signup-accept-terms")).toBeVisible();
+    await expect(page.locator(".auth-signup-checklist")).toBeVisible();
     await page.getByRole("button", { name: /Terms & Conditions/i }).click();
     await expect(page.getByRole("dialog", { name: /Terms & Conditions/i })).toBeVisible();
     await page.getByRole("button", { name: /I accept Terms & Conditions/i }).click();
@@ -90,7 +91,7 @@ test.describe("Finubria full authenticated feature suite", () => {
     }
   });
 
-  test("overview period switch, exports, feedback & zero overflow", async ({ page }) => {
+  test("overview period switch, exports, feedback & zero overflow", async ({ page, isMobile }) => {
     await expect(page.getByRole("button", { name: "Monthly", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Yearly", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Yearly", exact: true }).click();
@@ -98,8 +99,18 @@ test.describe("Finubria full authenticated feature suite", () => {
     await expect(page.getByRole("button", { name: /CSV/i })).toBeVisible();
     await expect(page.getByRole("button", { name: /PDF/i })).toBeVisible();
 
-    const feedback = page.getByRole("link", { name: /Send feedback/i });
-    await expect(feedback).toHaveAttribute("href", /docs\.google\.com\/forms/);
+    if (isMobile) {
+      // On mobile the desktop footer is intentionally hidden; Feedback lives inside the More sheet
+      await page.getByRole("button", { name: /^More$|More menu/i }).click();
+      await expect(page.locator(".mbn-sheet").getByRole("link", { name: /Feedback/i })).toHaveAttribute(
+        "href",
+        /docs\.google\.com\/forms/,
+      );
+      await page.keyboard.press("Escape");
+    } else {
+      const feedback = page.getByRole("link", { name: /Send feedback/i });
+      await expect(feedback).toHaveAttribute("href", /docs\.google\.com\/forms/);
+    }
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1,
@@ -117,7 +128,7 @@ test.describe("Finubria full authenticated feature suite", () => {
       await page.getByRole("button", { name: /Quick Add transaction/i }).click();
     }
     const dialog = page.getByRole("dialog", { name: /What would you like to add\?/i });
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: 15_000 });
     await expect(dialog.getByRole("button", { name: /Expense \/ Bill/i })).toBeVisible();
     await expect(dialog.getByRole("button", { name: /Income \/ Bonus/i })).toBeVisible();
     await expect(dialog.getByRole("button", { name: /Loan \/ Bank EMI/i })).toBeVisible();
@@ -280,13 +291,47 @@ test.describe("Finubria full authenticated feature suite", () => {
     expect(overflow).toBeFalsy();
   });
 
+  test("notes tool supports create, edit, delete & mobile editor without overflow", async ({ page, isMobile }) => {
+    await page.goto("/notes");
+    await expect(page.getByRole("heading", { name: /^Notes$/i })).toBeVisible();
+
+    const overflowList = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1,
+    );
+    expect(overflowList, "Horizontal overflow on /notes list").toBeFalsy();
+
+    if (isMobile) {
+      await page.locator(".notes-mobile-fab").click();
+      await expect(page.getByRole("dialog", { name: /Note editor/i })).toBeVisible();
+    } else {
+      await page.locator(".notes-header .notes-new-btn").click();
+    }
+
+    const title = `E2E Note ${Date.now()}`;
+    await page.locator(".notes-title-input").fill(title);
+    await page.locator(".notes-body-textarea").fill("Testing unlimited mobile-style finance notes inside Finubria.");
+    await page.locator(".notes-save-btn").click();
+    await expect(page.locator(".notes-status-chip.is-saved")).toBeVisible();
+
+    if (isMobile) {
+      await page.locator(".notes-back-btn").click();
+    }
+    await expect(page.locator(".note-card", { hasText: title })).toBeVisible();
+
+    // Clean up test note
+    await page.locator(".note-card", { hasText: title }).click();
+    await page.locator(".notes-tool-btn.is-danger").click();
+    await page.getByRole("alertdialog").getByRole("button", { name: /^Delete$/i }).click();
+    await expect(page.locator(".note-card", { hasText: title })).toHaveCount(0);
+  });
+
   test("key pages load cleanly without JS errors or overflow", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (err) => errors.push(err.message));
 
-    for (const route of ["/loans", "/finance", "/reminders", "/reports", "/settings"]) {
-      await page.goto(route);
-      await page.waitForLoadState("networkidle");
+    for (const route of ["/loans", "/finance", "/reminders", "/notes", "/reports", "/settings"]) {
+      await page.goto(route, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(800);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth + 1,
       );

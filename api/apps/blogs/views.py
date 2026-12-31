@@ -62,11 +62,18 @@ class BlogListView(APIView):
         qs = FinanceBlogPost.objects.filter(is_published=True)
         if category and category.lower() != "all":
             qs = qs.filter(category__iexact=category)
-        categories = sorted(
+        raw_categories = (
             FinanceBlogPost.objects.filter(is_published=True)
+            .order_by()
             .values_list("category", flat=True)
             .distinct()
         )
+        seen_cats: dict[str, str] = {}
+        for cat in raw_categories:
+            cleaned = (cat or "").strip()
+            if cleaned and cleaned.lower() not in seen_cats:
+                seen_cats[cleaned.lower()] = cleaned
+        categories = sorted(seen_cats.values(), key=lambda s: s.lower())
         return Response(
             {
                 "has_pro_access": unlocked,

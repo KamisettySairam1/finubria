@@ -248,7 +248,10 @@ export function FloatingCalculator() {
     };
   }, [fabPos]);
 
-  // Quick EMI tab state
+  // Quick EMI tab state: Paying (Loan / EMI) vs Earning (FD / Lent / Interest)
+  const [emiMode, setEmiMode] = useState<"pay" | "earn">("pay");
+  const [payMethod, setPayMethod] = useState<"reducing" | "flat">("reducing");
+  const [earnMethod, setEarnMethod] = useState<"simple" | "compound">("simple");
   const [emiPrincipal, setEmiPrincipal] = useState("1000000");
   const [emiRate, setEmiRate] = useState("8.75");
   const [emiTenure, setEmiTenure] = useState("120");
@@ -379,17 +382,80 @@ export function FloatingCalculator() {
     const rate = Number(emiRate);
     const rawT = Number(emiTenure);
     const months = emiUnit === "years" ? Math.round(rawT * 12) : Math.round(rawT);
+    const years = months / 12;
+    const totalDays = Math.max(1, Math.round(years * 365));
     if (!Number.isFinite(p) || p <= 0 || !Number.isFinite(months) || months <= 0) return null;
-    if (!Number.isFinite(rate) || rate <= 0) {
-      const emi = p / months;
-      return { emi, totalInterest: 0, totalPayable: p, months };
+    const safeRate = Number.isFinite(rate) && rate > 0 ? rate : 0;
+
+    if (emiMode === "earn") {
+      // Earning interest (lent money, FD, savings)
+      let totalInterest = 0;
+      if (safeRate > 0) {
+        if (earnMethod === "compound") {
+          const r = safeRate / 12 / 100;
+          totalInterest = Math.max(0, p * (1 + r) ** months - p);
+        } else {
+          // Simple interest: P × R × T / 100
+          totalInterest = (p * safeRate * years) / 100;
+        }
+      }
+      const totalAmount = p + totalInterest;
+      const monthlyAmount = totalInterest / months;
+      const dailyAmount = totalInterest / totalDays;
+      const effectivePct = (totalInterest / p) * 100;
+      const principalPct = totalAmount > 0 ? Math.round((p / totalAmount) * 100) : 100;
+      return {
+        mode: "earn" as const,
+        primaryMonthly: monthlyAmount,
+        primaryDaily: dailyAmount,
+        totalInterest,
+        totalAmount,
+        interestDaily: dailyAmount,
+        effectivePct,
+        principalPct,
+        interestPct: 100 - principalPct,
+        months,
+        totalDays,
+      };
     }
-    const r = rate / 12 / 100;
-    const f = (1 + r) ** months;
-    const emi = (p * r * f) / (f - 1);
-    const totalPayable = emi * months;
-    return { emi, totalInterest: Math.max(0, totalPayable - p), totalPayable, months };
-  }, [emiPrincipal, emiRate, emiTenure, emiUnit]);
+
+    // Paying (Loan / EMI): reducing balance (bank standard) or flat rate (small loans)
+    let emi = p / months;
+    let totalAmount = p;
+    if (safeRate > 0) {
+      if (payMethod === "flat") {
+        const flatInterest = (p * safeRate * years) / 100;
+        totalAmount = p + flatInterest;
+        emi = totalAmount / months;
+      } else {
+        const r = safeRate / 12 / 100;
+        const f = (1 + r) ** months;
+        emi = (p * r * f) / (f - 1);
+        totalAmount = emi * months;
+      }
+    }
+    const totalInterest = Math.max(0, totalAmount - p);
+    const dailyPayment = totalAmount / totalDays;
+    const interestDaily = totalInterest / totalDays;
+    const effectivePct = (totalInterest / p) * 100;
+    const principalPct = totalAmount > 0 ? Math.round((p / totalAmount) * 100) : 100;
+    return {
+      mode: "pay" as const,
+      primaryMonthly: emi,
+      primaryDaily: dailyPayment,
+      totalInterest,
+      totalAmount,
+      interestDaily,
+      effectivePct,
+      principalPct,
+      interestPct: 100 - principalPct,
+      months,
+      totalDays,
+    };
+  }, [emiPrincipal, emiRate, emiTenure, emiUnit, emiMode, payMethod, earnMethod]);
+
+  const fmtSmart = (val: number) =>
+    formatMoney(val.toFixed(Math.abs(val) < 100 ? 2 : Math.abs(val) < 10000 ? 2 : 0));
 
   const prettyExpr = expr.replace(/\d+(?:\.\d+)?/g, (m) => {
     const [i, d] = m.split(".");
@@ -518,14 +584,69 @@ export function FloatingCalculator() {
             </>
           ) : (
             <div className="calc-emi-body">
+              <div className="calc-mode-toggle" role="group" aria-label="Calculation direction">
+                <button
+                  type="button"
+                  className={emiMode === "pay" ? "active is-pay" : ""}
+                  onClick={() => setEmiMode("pay")}
+                >
+                  ↗ Paying (Loan)
+                </button>
+                <button
+                  type="button"
+                  className={emiMode === "earn" ? "active is-earn" : ""}
+                  onClick={() => setEmiMode("earn")}
+                >
+                  ↙ Earning (Return)
+                </button>
+              </div>
+
+              <div className="calc-method-row" role="group" aria-label="Interest method">
+                {emiMode === "pay" ? (
+                  <>
+                    <button
+                      type="button"
+                      className={payMethod === "reducing" ? "active" : ""}
+                      onClick={() => setPayMethod("reducing")}
+                    >
+                      Reducing (Bank EMI)
+                    </button>
+                    <button
+                      type="button"
+                      className={payMethod === "flat" ? "active" : ""}
+                      onClick={() => setPayMethod("flat")}
+                    >
+                      Flat Rate
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className={earnMethod === "simple" ? "active" : ""}
+                      onClick={() => setEarnMethod("simple")}
+                    >
+                      Simple Interest
+                    </button>
+                    <button
+                      type="button"
+                      className={earnMethod === "compound" ? "active" : ""}
+                      onClick={() => setEarnMethod("compound")}
+                    >
+                      Compound (Monthly)
+                    </button>
+                  </>
+                )}
+              </div>
+
               <label className="calc-emi-field">
-                <span>Loan amount (₹)</span>
+                <span>{emiMode === "earn" ? "Amount lent / invested (₹)" : "Loan amount (₹)"}</span>
                 <input
                   type="text"
                   inputMode="decimal"
                   value={formatMoneyInput(emiPrincipal)}
                   onChange={(e) => setEmiPrincipal(sanitizeMoneyInput(e.target.value))}
-                  placeholder="10,00,000"
+                  placeholder={emiMode === "earn" ? "3,000" : "10,00,000"}
                 />
               </label>
               <label className="calc-emi-field">
@@ -580,18 +701,48 @@ export function FloatingCalculator() {
               </div>
 
               {emiResult && (
-                <div className="calc-emi-results">
+                <div className={`calc-emi-results${emiResult.mode === "earn" ? " is-earn" : ""}`}>
                   <div className="calc-emi-main">
-                    <span>Monthly EMI ({emiResult.months} mo)</span>
-                    <strong>{formatMoney(String(Math.round(emiResult.emi * 100) / 100))}</strong>
+                    <span>
+                      {emiResult.mode === "earn"
+                        ? `Monthly interest earned (${emiResult.months} mo)`
+                        : `Monthly EMI (${emiResult.months} mo)`}
+                    </span>
+                    <div className="calc-emi-main-row">
+                      <strong>{fmtSmart(emiResult.primaryMonthly)}</strong>
+                      <span className="calc-emi-daily-pill">
+                        ({fmtSmart(emiResult.primaryDaily)} / day)
+                      </span>
+                    </div>
                   </div>
                   <div className="calc-emi-sub">
-                    <span>Total interest</span>
-                    <strong className="amount-danger">{formatMoney(String(Math.round(emiResult.totalInterest)))}</strong>
+                    <span>
+                      {emiResult.mode === "earn" ? "Total interest earned" : "Total interest paid"}
+                      {" "}({emiResult.effectivePct.toFixed(1)}%)
+                    </span>
+                    <strong className={emiResult.mode === "earn" ? "amount-safe" : "amount-danger"}>
+                      {emiResult.mode === "earn" ? "+" : ""}
+                      {fmtSmart(emiResult.totalInterest)}
+                    </strong>
                   </div>
                   <div className="calc-emi-sub">
-                    <span>Total payable</span>
-                    <strong>{formatMoney(String(Math.round(emiResult.totalPayable)))}</strong>
+                    <span>
+                      {emiResult.mode === "earn" ? "Total you get back" : "Total payable"}
+                    </span>
+                    <strong>{fmtSmart(emiResult.totalAmount)}</strong>
+                  </div>
+                  {emiResult.mode === "pay" && emiResult.totalInterest > 0 && (
+                    <div className="calc-emi-sub">
+                      <span>Interest portion / day</span>
+                      <span>{fmtSmart(emiResult.interestDaily)} / day</span>
+                    </div>
+                  )}
+                  <div className="calc-split-bar" aria-label="Principal vs interest ratio">
+                    <span className="calc-split-principal" style={{ width: `${emiResult.principalPct}%` }} />
+                    <span
+                      className={`calc-split-interest${emiResult.mode === "earn" ? " is-earn" : ""}`}
+                      style={{ width: `${emiResult.interestPct}%` }}
+                    />
                   </div>
                 </div>
               )}
