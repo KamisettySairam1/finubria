@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "rea
 import { AppShell } from "../components/layout/AppShell";
 import { CustomAlertProvider } from "../components/ui/CustomAlertService";
 import { ConfirmDialogProvider } from "../components/ui/ConfirmDialogService";
+import { AppErrorBoundary } from "../components/ui/AppErrorBoundary";
 import { MoneyLoader } from "../components/ui/MoneyLoader";
 import { UpdatePrompt } from "../components/ui/UpdatePrompt";
 import { ReportProvider } from "../features/complaints/ReportModal";
@@ -96,9 +97,11 @@ function ProtectedApp() {
     <UnsavedChangesProvider>
       <AppShell>
         <div key={location.pathname} className="ds-page-enter">
-          <Suspense fallback={<MoneyLoader label="Loading page…" />}>
-            <Outlet />
-          </Suspense>
+          <AppErrorBoundary resetKey={location.pathname}>
+            <Suspense fallback={<MoneyLoader label="Loading page…" />}>
+              <Outlet />
+            </Suspense>
+          </AppErrorBoundary>
         </div>
       </AppShell>
     </UnsavedChangesProvider>

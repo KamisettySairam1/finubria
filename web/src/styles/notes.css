@@ -1,6 +1,7 @@
 /* ===== Mobile-Native Personal Notes ===== */
 
-.notes-shell {
+.notes-shell,
+.notes-editor-mobile {
   --note-surface: var(--surface, #ffffff);
   --note-bg-subtle: #f4f7fb;
   --note-border: var(--border, #dfe7f2);
@@ -8,7 +9,7 @@
   --note-muted: var(--muted, #62708a);
   --note-accent: #1d5bd6;
   --note-accent-soft: rgba(29, 91, 214, 0.1);
-  --note-tint-default: var(--note-surface);
+  --note-tint-default: #ffffff;
   --note-tint-amber: #fff8e6;
   --note-tint-mint: #eefbf4;
   --note-tint-sky: #eef6ff;
@@ -20,7 +21,9 @@
   --note-tint-lavender-dot: #9b7cf6;
   --note-tint-rose-dot: #ef6f8c;
   --note-tint-default-dot: #d0dae8;
+}
 
+.notes-shell {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -28,7 +31,9 @@
 }
 
 [data-theme="dark"] .notes-shell,
-[data-theme="dark"] .notes-editor-mobile {
+[data-theme="dark"] .notes-editor-mobile,
+body[data-theme="dark"] .notes-shell,
+body[data-theme="dark"] .notes-editor-mobile {
   --note-surface: #131c2e;
   --note-bg-subtle: #0f1726;
   --note-border: #25344f;
@@ -732,8 +737,8 @@
     z-index: 1200;
     display: flex;
     flex-direction: column;
-    background: var(--note-tint-default);
-    color: var(--note-text);
+    background: var(--note-tint-default, #ffffff);
+    color: var(--note-text, #14223b);
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
     animation: notesSlideUp 0.18s ease-out;
