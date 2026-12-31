@@ -5285,20 +5285,39 @@ body[data-theme="dark"] .bi-table th { background: #182538; color: #cbd5e1; }
   color: #93c5fd;
 }
 
-.google-loading-pill {
+.google-button-slot {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  min-height: 42px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 16px;
-  border-radius: 10px;
-  border: 1px solid rgba(96, 165, 250, 0.35);
-  background: rgba(15, 29, 52, 0.72);
-  color: #e2efff;
-  font-size: 13.5px;
+}
+
+.google-button-container.is-busy {
+  opacity: 0.18;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.google-loading-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 179, 224, 0.28);
+  background: rgba(15, 25, 42, 0.92);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  color: #edf4ff;
+  font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 /* Signup Email OTP verification box, badge & live readiness checklist */

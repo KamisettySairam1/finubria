@@ -1253,13 +1253,20 @@ export function AccessPage({ mode }: AccessPageProps) {
           <>
             <div className="auth-divider" aria-hidden="true">or</div>
             <div className="google-signin-section">
-              {googleSubmitting ? (
-                <div className="google-loading-pill" role="status" aria-live="polite">
-                  <span className="ds-btn-spinner" aria-hidden="true" />
-                  <span>Signing in with Google…</span>
+              {googleConfig?.enabled ? (
+                <div className="google-button-slot">
+                  <div
+                    className={`google-button-container${googleSubmitting ? " is-busy" : ""}`}
+                    ref={googleButtonRef}
+                    aria-hidden={googleSubmitting}
+                  />
+                  {googleSubmitting && (
+                    <div className="google-loading-overlay" role="status" aria-live="polite">
+                      <span className="ds-btn-spinner" aria-hidden="true" />
+                      <span>Signing in with Google…</span>
+                    </div>
+                  )}
                 </div>
-              ) : googleConfig?.enabled ? (
-                <div className="google-button-container" ref={googleButtonRef} />
               ) : (
                 <>
                   <button
