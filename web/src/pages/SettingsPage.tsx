@@ -458,7 +458,6 @@ export function SettingsPage() {
             label="New password"
             type="password"
             autoComplete="new-password"
-            minLength={8}
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
             required
@@ -468,11 +467,13 @@ export function SettingsPage() {
             label="Confirm new password"
             type="password"
             autoComplete="new-password"
-            minLength={8}
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
             required
           />
+          <p className="password-guidance" style={{ marginTop: 2 }}>
+            Any length — must include at least 1 number and 1 symbol (e.g. ! @ # $ % &amp; *).
+          </p>
           <div className="form-actions">
             <button
               className="primary-button"
