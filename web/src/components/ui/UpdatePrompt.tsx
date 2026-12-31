@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useModalScrollLock } from "./useModalScrollLock";
 
 const CHECK_INTERVAL_MS = 2 * 60 * 1000; // Every 2 minutes while tab is active
-const SEEN_TS_KEY = "dhansetu-seen-build-ts";
+const SEEN_TS_KEY = "app-seen-build-ts";
 
 type VersionPayload = {
   timestamp?: number;
@@ -203,7 +203,7 @@ export function UpdatePrompt() {
         </div>
         <div className="ds-modal-body">
           <p className="update-prompt-message" id="update-prompt-desc">
-            A new version of DhanSetu has been deployed. Refresh to see the latest changes, or click Continue to keep working without reloading.
+            A new version of Finubria has been deployed. Refresh to see the latest changes, or click Continue to keep working without reloading.
           </p>
         </div>
         <div className="ds-modal-footer">

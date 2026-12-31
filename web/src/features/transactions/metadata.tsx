@@ -122,8 +122,35 @@ export const transactionColumns: DataColumn<TransactionRecord>[] = [
   {
     key: "frequency",
     label: "Frequency",
-    tooltip: "One-time, daily, monthly, or annual schedule.",
-    render: (transaction) => frequencyLabels[transaction.frequency ?? "one_time"] ?? "One-time",
+    tooltip: "One-time, daily, monthly (with optional month duration), or annual schedule.",
+    render: (transaction) => {
+      const freq = transaction.frequency ?? "one_time";
+      const label = frequencyLabels[freq] ?? "One-time";
+      const prog = transaction.recurring_progress;
+      if (freq !== "monthly" || !prog?.is_recurring_monthly) return label;
+
+      const status = prog.recurring_status;
+      if (prog.recurring_months) {
+        const badgeText =
+          status === "completed"
+            ? `Completed · ${prog.recurring_months}/${prog.recurring_months} mo`
+            : status === "upcoming"
+              ? `Starts ${transaction.transaction_date} · ${prog.recurring_months} mo`
+              : `${prog.months_completed}/${prog.recurring_months} mo · ${prog.months_remaining} left`;
+        return (
+          <div className="tx-rec-cell">
+            <strong>{label}</strong>
+            <span className={`tx-rec-pill is-${status}`}>{badgeText}</span>
+          </div>
+        );
+      }
+      return (
+        <div className="tx-rec-cell">
+          <strong>{label}</strong>
+          <span className="tx-rec-pill is-ongoing">Ongoing · {prog.months_completed} mo</span>
+        </div>
+      );
+    },
     priority: "secondary",
   },
   {

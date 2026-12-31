@@ -24,6 +24,7 @@ from .views import (
     RevokeSessionView,
     SendSignupEmailOtpView,
     SessionView,
+    VerifySignupEmailOtpView,
 )
 
 app_name = "accounts"
@@ -32,6 +33,7 @@ urlpatterns = [
     path("csrf/", CsrfTokenView.as_view(), name="csrf"),
     path("session/", SessionView.as_view(), name="session"),
     path("register/send-otp/", SendSignupEmailOtpView.as_view(), name="register-send-otp"),
+    path("register/verify-otp/", VerifySignupEmailOtpView.as_view(), name="register-verify-otp"),
     path("register/", RegisterView.as_view(), name="register"),
     path("account/delete/", DeleteAccountView.as_view(), name="account-delete"),
     path("login/", LoginView.as_view(), name="login"),

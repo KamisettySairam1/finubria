@@ -12,8 +12,8 @@ DEFAULT_FEATURES = [
         "is_public": True,
         "sort_order": 1,
         "config": {
-            "display_name": "DhanSetu",
-            "mark": "D",
+            "display_name": "Finubria",
+            "mark": "F",
             "tagline": "Your money. Your trust. Your control.",
             "copyright": "© 2027 Yukti Genesis. All rights reserved.",
         },
@@ -214,7 +214,7 @@ DEFAULT_FEATURES = [
         "is_public": False,
         "sort_order": 70,
         "config": {
-            "display_name": "DhanSetu AI",
+            "display_name": "Finubria AI",
             "fab_label": "AI Monitor",
             "subtitle": "Live financial engine + investment monitor",
         },

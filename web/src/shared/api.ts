@@ -135,7 +135,7 @@ export async function apiRequest<Response>(
     }
     if (isSessionEndedPayload || (response.status === 403 && message.includes("signed out"))) {
       window.dispatchEvent(
-        new CustomEvent("dhansetu:session-ended", { detail: { message } }),
+        new CustomEvent("app:session-ended", { detail: { message } }),
       );
     }
     throw new ApiError(message, response.status, fieldErrors, payload);

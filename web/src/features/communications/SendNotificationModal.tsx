@@ -283,7 +283,7 @@ export function SendNotificationModal({
             </div>
 
             <p className="password-guidance">
-              Recipient contacts and message contents are encrypted at rest in DhanSetu logs.
+              Recipient contacts and message contents are encrypted at rest in Finubria logs.
             </p>
 
             {whatsappUrl && (

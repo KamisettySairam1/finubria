@@ -308,6 +308,11 @@ export function LoansPage() {
   const totalMonthlyEmi = activeCurrent
     .filter((l) => l.direction === "borrowed" && l.has_monthly_repayment && l.loan_summary?.estimated_emi)
     .reduce((sum, l) => sum + Number(l.loan_summary?.estimated_emi ?? 0), 0);
+  const dailyEmiBurden = totalMonthlyEmi / 30;
+  const lentMonthlyInterest = activeCurrent
+    .filter((l) => l.direction === "lent" && Number(l.annual_interest_rate ?? 0) > 0)
+    .reduce((sum, l) => sum + (Number(l.outstanding) * Number(l.annual_interest_rate ?? 0)) / 100 / 12, 0);
+  const lentDailyInterest = (lentMonthlyInterest * 12) / 365;
 
   const indicative = estimateIndicativeRate(
     form.loan_category ?? "personal_loan",
@@ -340,7 +345,7 @@ export function LoansPage() {
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <ExportButtons
-            filename="dhansetu-loans"
+            filename="finubria-loans"
             title="Loans & EMI Summary"
             columns={[
               { header: "Ref", value: (l) => l.reference },
@@ -394,7 +399,11 @@ export function LoansPage() {
             <strong className={`overview-metric-value ${totalMonthlyEmi > 0 ? "warning" : ""}`}>
               {formatMoney(String(totalMonthlyEmi))}
             </strong>
-            <p>Combined EMIs across active borrowed loans</p>
+            <p>
+              {totalMonthlyEmi > 0
+                ? `~${formatMoney(dailyEmiBurden.toFixed(dailyEmiBurden < 100 ? 2 : 0))} / day across active borrowed loans`
+                : "Combined EMIs across active borrowed loans"}
+            </p>
           </article>
           <article className="overview-metric health-card-safe">
             <div className="metric-label-row">
@@ -404,7 +413,11 @@ export function LoansPage() {
             <strong className="overview-metric-value positive">
               {formatMoney(String(totalLent))}
             </strong>
-            <p>Added to your net position</p>
+            <p>
+              {lentMonthlyInterest > 0
+                ? `Est. +${formatMoney(lentMonthlyInterest.toFixed(2))} / mo (~${formatMoney(lentDailyInterest.toFixed(2))} / day)`
+                : "Added to your net position"}
+            </p>
           </article>
         </section>
       )}
@@ -840,7 +853,7 @@ export function LoansPage() {
         onClose={() => setNotifyLoan(null)}
         entityType="loan"
         entityId={notifyLoan?.id ?? ""}
-        defaultSubject={notifyLoan ? `DhanSetu Loan Reminder (${notifyLoan.reference})` : ""}
+        defaultSubject={notifyLoan ? `Finubria Loan Reminder (${notifyLoan.reference})` : ""}
         defaultMessage={
           notifyLoan
             ? `Hello ${notifyLoan.counterparty_name}, this is a gentle reminder regarding loan ${notifyLoan.reference} for ${formatMoney(notifyLoan.outstanding, notifyLoan.currency)} due on ${notifyLoan.due_date}.`

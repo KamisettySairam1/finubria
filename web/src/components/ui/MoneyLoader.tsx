@@ -4,7 +4,7 @@ type MoneyLoaderProps = {
 };
 
 const loaderMetadata = {
-  brand: "DhanSetu",
+  brand: "Finubria",
   tagline: "Your Money. Your Trust. Your Control.",
 };
 

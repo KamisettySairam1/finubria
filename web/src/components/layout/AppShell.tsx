@@ -1,15 +1,26 @@
-import type { ReactNode } from "react";
+import { Suspense, lazy, type ReactNode } from "react";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
-import { FloatingAiAssistant } from "../../features/assistant/FloatingAiAssistant";
-import { FloatingCalculator } from "../ui/FloatingCalculator";
+import { useI18n } from "../../i18n/I18nContext";
 import { ProfileCompletionBanner } from "../ui/ProfileCompletionBanner";
 import { HeaderNav } from "./HeaderNav";
 
+const FloatingAiAssistant = lazy(() =>
+  import("../../features/assistant/FloatingAiAssistant").then((m) => ({
+    default: m.FloatingAiAssistant,
+  })),
+);
+const FloatingCalculator = lazy(() =>
+  import("../ui/FloatingCalculator").then((m) => ({
+    default: m.FloatingCalculator,
+  })),
+);
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { getMeta, isEnabled } = useFeatureConfig();
+  const { t } = useI18n();
   const brand = getMeta("brand");
-  const brandName = String(brand.display_name || "DhanSetu");
-  const tagline = String(brand.tagline || "Your money. Your trust. Your control.");
+  const brandName = t("brand.name", String(brand.display_name || "Finubria"));
+  const tagline = t("brand.tagline", String(brand.tagline || "Your money. Your trust. Your control."));
   const copyright = String(brand.copyright || "© 2027 Yukti Genesis. All rights reserved.");
 
   const companyUrl = String(brand.company_url || "https://yuktigenesis.com/");
@@ -35,7 +46,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Send feedback
+                {t("footer.feedback", "Send feedback")}
               </a>
             </span>
             <span>
@@ -49,8 +60,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                     rel="noopener noreferrer"
                   >
                     {companyName}
-                  </a>
-                  {copyrightParts.slice(1).join(companyName)}
+                  </a>{" "}
+                  {t("footer.rights", "All rights reserved.")}
                 </>
               ) : (
                 copyright
@@ -59,8 +70,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </footer>
       </main>
-      <FloatingCalculator />
-      {isEnabled("ai_assistant") && <FloatingAiAssistant />}
+      <Suspense fallback={null}>
+        <FloatingCalculator />
+        {isEnabled("ai_assistant") && <FloatingAiAssistant />}
+      </Suspense>
     </div>
   );
 }

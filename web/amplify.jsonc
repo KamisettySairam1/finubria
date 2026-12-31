@@ -1,5 +1,5 @@
 {
-  "name": "dhansetu",
+  "name": "finubria",
   "spa_fallback": "/index.html",
   "deploy": {
     "install": "npm install",

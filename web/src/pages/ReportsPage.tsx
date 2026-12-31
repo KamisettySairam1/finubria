@@ -49,7 +49,7 @@ export function ReportsPage() {
         </div>
         {summary && !loading && !error && (
           <ExportButtons
-            filename="dhansetu-reports-cashflow"
+            filename="finubria-reports-cashflow"
             title="Monthly Cash Flow Report"
             subtitle={`Net Position: ${formatMoney(summary.net_position)} · Savings Rate: ${summary.savings_rate}%`}
             columns={[

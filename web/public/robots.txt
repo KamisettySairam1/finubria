@@ -1,0 +1,20 @@
+# Finubria robots.txt
+User-agent: *
+Allow: /
+Allow: /login
+Allow: /register
+Disallow: /overview
+Disallow: /dashboard
+Disallow: /finance
+Disallow: /transactions
+Disallow: /loans
+Disallow: /recovery
+Disallow: /community
+Disallow: /groups
+Disallow: /messages
+Disallow: /reminders
+Disallow: /reports
+Disallow: /settings
+Disallow: /api/
+
+Sitemap: https://finubria.amplify.app/sitemap.xml

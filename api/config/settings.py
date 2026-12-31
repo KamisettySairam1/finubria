@@ -19,7 +19,13 @@ DATA_ENCRYPTION_KEY = os.getenv("DATA_ENCRYPTION_KEY", "")
 # Google Identity Services (OAuth 2.0 ID token verification)
 GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
 
-# AI assistant (optional server-side LLM; falls back to live DhanSetu engine)
+# Payment gateway (optional; set when moving Pro to live Razorpay / Cashfree)
+PAYMENT_GATEWAY_PROVIDER = os.getenv("PAYMENT_GATEWAY_PROVIDER", "").strip().lower()
+PAYMENT_GATEWAY_KEY_ID = os.getenv("PAYMENT_GATEWAY_KEY_ID", "").strip()
+PAYMENT_GATEWAY_KEY_SECRET = os.getenv("PAYMENT_GATEWAY_KEY_SECRET", "").strip()
+PAYMENT_GATEWAY_WEBHOOK_SECRET = os.getenv("PAYMENT_GATEWAY_WEBHOOK_SECRET", "").strip()
+
+# AI assistant (optional server-side LLM; falls back to live Finubria engine)
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
@@ -38,7 +44,7 @@ EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "true").lower() in {"1", "true", "yes"}
 EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "false").lower() in {"1", "true", "yes"}
 EMAIL_TIMEOUT = max(3, int(os.getenv("EMAIL_TIMEOUT", "10")))
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@dhansetu.local").strip()
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@app.local").strip()
 EMAIL_BACKEND = os.getenv(
     "DJANGO_EMAIL_BACKEND",
     (
@@ -134,6 +140,10 @@ INSTALLED_APPS = [
     "apps.messaging.apps.MessagingConfig",
     "apps.complaints.apps.ComplaintsConfig",
     "apps.features.apps.FeaturesConfig",
+    "apps.platform_content.apps.PlatformContentConfig",
+    "apps.subscriptions.apps.SubscriptionsConfig",
+    "apps.blogs.apps.BlogsConfig",
+    "apps.notes.apps.NotesConfig",
 ]
 
 MIDDLEWARE = [
@@ -259,7 +269,7 @@ else:
     CACHES = {
         "default": {
             "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-            "LOCATION": "dhansetu-default",
+            "LOCATION": "app-default",
         }
     }
 

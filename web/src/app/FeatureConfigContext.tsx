@@ -54,8 +54,8 @@ export const DEFAULT_FEATURE_CONFIG: FeatureMap = {
     is_public: true,
     sort_order: 1,
     config: {
-      display_name: "DhanSetu",
-      mark: "D",
+      display_name: "Finubria",
+      mark: "F",
       tagline: "Your money. Your trust. Your control.",
       copyright: "© 2027 Yukti Genesis. All rights reserved.",
     },
@@ -241,6 +241,24 @@ export const DEFAULT_FEATURE_CONFIG: FeatureMap = {
         "Set due-date alerts and send timely Email or WhatsApp follow-ups.",
     },
   },
+  notes: {
+    feature_key: "notes",
+    module_key: "tools",
+    is_enabled: true,
+    is_public: false,
+    sort_order: 55,
+    config: {
+      display_name: "Notes",
+      module_label: "Tools",
+      route: "/notes",
+      icon: "📝",
+      eyebrow: "PERSONAL SCRATCHPAD",
+      title: "Notes",
+      description: "Private finance & daily notes",
+      subtitle:
+        "Capture unlimited ideas, receipts, budgets & reminders — mobile Notes style.",
+    },
+  },
   settings: {
     feature_key: "settings",
     module_key: "account",
@@ -265,7 +283,7 @@ export const DEFAULT_FEATURE_CONFIG: FeatureMap = {
     is_public: false,
     sort_order: 70,
     config: {
-      display_name: "DhanSetu AI",
+      display_name: "Finubria AI",
       fab_label: "AI Monitor",
       subtitle: "Live financial engine + investment monitor",
     },
@@ -456,10 +474,10 @@ export function FeatureConfigProvider({ children }: { children: ReactNode }) {
         void loadFeatures();
       }
     };
-    window.addEventListener("dhansetu:sync-tick", onSync);
+    window.addEventListener("app:sync-tick", onSync);
     return () => {
       controller.abort();
-      window.removeEventListener("dhansetu:sync-tick", onSync);
+      window.removeEventListener("app:sync-tick", onSync);
     };
   }, [loadFeatures, user?.username]);
 

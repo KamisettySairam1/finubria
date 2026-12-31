@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, lazy, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useFeatureConfig } from "../../../app/FeatureConfigContext";
 import { useSession } from "../../../app/SessionContext";
@@ -6,6 +6,10 @@ import { useCustomAlert } from "../../../components/ui/CustomAlertService";
 import { FormField } from "../../../components/ui/FormField";
 import { ApiError } from "../../../shared/api";
 import authBackdrop from "../../../assets/auth-backdrop.webp";
+
+const ContentInfoModal = lazy(() =>
+  import("../../platform/ContentInfoModal").then((m) => ({ default: m.ContentInfoModal })),
+);
 import {
   changePasswordWithCredentials,
   fetchCsrfToken,
@@ -13,6 +17,7 @@ import {
   requestPasswordResetOtp,
   resetPasswordWithOtp,
   sendSignupEmailOtp,
+  verifySignupEmailOtp,
   type GoogleAuthConfig,
   type TrackedSession,
 } from "../api";
@@ -45,10 +50,10 @@ declare global {
 const copy = {
   login: {
     eyebrow: "WELCOME BACK",
-    title: "Sign in to DhanSetu",
+    title: "Sign in to Finubria",
     description: "Access your personal finances securely.",
     submit: "Sign in",
-    switchText: "New to DhanSetu?",
+    switchText: "New to Finubria?",
     switchLabel: "Create an account",
     switchPath: "/register",
   },
@@ -102,8 +107,7 @@ export function AccessPage({ mode }: AccessPageProps) {
   const { showAlert } = useCustomAlert();
   const { getMeta, isEnabled } = useFeatureConfig();
   const brandMeta = getMeta("brand");
-  const brandName = String(brandMeta.display_name || "DhanSetu");
-  const brandMark = String(brandMeta.mark || brandName.slice(0, 1).toUpperCase() || "D");
+  const brandName = String(brandMeta.display_name || "Finubria");
   const googleAuthEnabled = isEnabled("google_auth");
   const googleAuthLabel = String(getMeta("google_auth").display_name || "Continue with Google");
   const [authView, setAuthView] = useState<"default" | "forgot" | "change">("default");
@@ -112,8 +116,13 @@ export function AccessPage({ mode }: AccessPageProps) {
   const [signupOtp, setSignupOtp] = useState("");
   const [signupOtpSent, setSignupOtpSent] = useState(false);
   const [signupOtpSending, setSignupOtpSending] = useState(false);
+  const [signupOtpVerifying, setSignupOtpVerifying] = useState(false);
+  const [signupEmailVerified, setSignupEmailVerified] = useState(false);
+  const [signupVerificationToken, setSignupVerificationToken] = useState("");
   const [signupOtpCooldown, setSignupOtpCooldown] = useState(0);
   const [password, setPassword] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotStep, setForgotStep] = useState<"request" | "verify">("request");
   const [forgotOtp, setForgotOtp] = useState("");
@@ -126,6 +135,7 @@ export function AccessPage({ mode }: AccessPageProps) {
   const [statusMessage, setStatusMessage] = useState("");
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [googleSubmitting, setGoogleSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [googleConfig, setGoogleConfig] = useState<GoogleAuthConfig | null>(null);
   const [deviceConflict, setDeviceConflict] = useState<{
@@ -145,8 +155,13 @@ export function AccessPage({ mode }: AccessPageProps) {
     setSignupOtp("");
     setSignupOtpSent(false);
     setSignupOtpSending(false);
+    setSignupOtpVerifying(false);
+    setSignupEmailVerified(false);
+    setSignupVerificationToken("");
     setSignupOtpCooldown(0);
     setPassword("");
+    setAcceptedTerms(false);
+    setTermsOpen(false);
     setForgotEmail("");
     setForgotStep("request");
     setForgotOtp("");
@@ -160,6 +175,8 @@ export function AccessPage({ mode }: AccessPageProps) {
     setFormError("");
     setFieldErrors({});
     setDeviceConflict(null);
+    setSubmitting(false);
+    setGoogleSubmitting(false);
   }, [mode]);
 
   useEffect(() => {
@@ -213,7 +230,7 @@ export function AccessPage({ mode }: AccessPageProps) {
         callback: (response) => {
           if (!response.credential) return;
           const cred = response.credential;
-          setSubmitting(true);
+          setGoogleSubmitting(true);
           setDeviceConflict(null);
           void loginWithGoogle(cred).then(
             (res) => {
@@ -248,7 +265,7 @@ export function AccessPage({ mode }: AccessPageProps) {
                   requestError instanceof Error ? requestError.message : "Google sign-in failed.";
                 showAlert(msg, "error");
               }
-              setSubmitting(false);
+              setGoogleSubmitting(false);
             },
           );
         },
@@ -329,10 +346,52 @@ export function AccessPage({ mode }: AccessPageProps) {
     }
   }
 
+  const cleanSignupEmail = email.trim().toLowerCase();
+  const isValidSignupEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanSignupEmail);
+  const hasValidSignupUsername = username.trim().length >= 3;
+  const hasValidSignupPassword = password.length >= 8;
+  const isSignupEmailVerified = signupEmailVerified && Boolean(signupVerificationToken);
+  const canSubmitSignup =
+    mode !== "register" ||
+    (hasValidSignupUsername &&
+      isValidSignupEmail &&
+      isSignupEmailVerified &&
+      hasValidSignupPassword &&
+      acceptedTerms);
+
+  function getSignupBlocker(): { field?: string; message: string } | null {
+    if (mode !== "register") return null;
+    if (!hasValidSignupUsername) {
+      return { field: "username", message: "Please enter a username (at least 3 characters)." };
+    }
+    if (!isValidSignupEmail) {
+      return { field: "email", message: "Please enter a valid email address." };
+    }
+    if (!isSignupEmailVerified) {
+      return {
+        field: "email_otp",
+        message: signupOtpSent
+          ? "Please enter the 6-digit code sent to your email and click Verify code before creating your account."
+          : "Please verify your email address with a 6-digit code before creating your account.",
+      };
+    }
+    if (!hasValidSignupPassword) {
+      return { field: "password", message: "Password must be at least 8 characters." };
+    }
+    if (!acceptedTerms) {
+      return {
+        field: "accepted_terms",
+        message: "Please read and accept the Terms & Conditions to create your account.",
+      };
+    }
+    return null;
+  }
+
   async function handleSendSignupOtp() {
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes("@")) {
-      showAlert("Enter a valid email address first to receive your OTP.", "warning");
+    if (!isValidSignupEmail) {
+      const msg = "Enter a valid email address first to receive your verification code.";
+      setFieldErrors((curr) => ({ ...curr, email: msg }));
+      showAlert(msg, "warning");
       return;
     }
     setSignupOtpSending(true);
@@ -340,10 +399,13 @@ export function AccessPage({ mode }: AccessPageProps) {
     try {
       const csrf = await fetchCsrfToken();
       const res = await sendSignupEmailOtp(
-        { email: cleanEmail, username: username.trim() || undefined },
+        { email: cleanSignupEmail, username: username.trim() || undefined },
         csrf,
       );
       setSignupOtpSent(true);
+      setSignupEmailVerified(false);
+      setSignupVerificationToken("");
+      setSignupOtp("");
       setSignupOtpCooldown(30);
       setStatusMessage(res.detail);
       showAlert(res.detail, "success");
@@ -352,20 +414,65 @@ export function AccessPage({ mode }: AccessPageProps) {
         setFieldErrors(requestError.fieldErrors);
         showAlert(requestError.message, "error");
       } else {
-        showAlert("Could not send verification OTP right now.", "error");
+        showAlert("We couldn't send the verification code right now. Please try again in a moment.", "error");
       }
     } finally {
       setSignupOtpSending(false);
     }
   }
 
+  async function handleVerifySignupOtp() {
+    if (!isValidSignupEmail) {
+      showAlert("Enter a valid email address first.", "warning");
+      return;
+    }
+    const cleanOtp = signupOtp.replace(/\D+/g, "");
+    if (cleanOtp.length !== 6) {
+      const msg = "Please enter the complete 6-digit verification code.";
+      setFieldErrors((curr) => ({ ...curr, email_otp: msg }));
+      showAlert(msg, "warning");
+      return;
+    }
+    setSignupOtpVerifying(true);
+    setFieldErrors((curr) => ({ ...curr, email_otp: "" }));
+    try {
+      const csrf = await fetchCsrfToken();
+      const res = await verifySignupEmailOtp({ email: cleanSignupEmail, otp: cleanOtp }, csrf);
+      setSignupEmailVerified(true);
+      setSignupVerificationToken(res.verification_token);
+      setStatusMessage(res.detail);
+      showAlert(res.detail, "success");
+    } catch (requestError) {
+      if (requestError instanceof ApiError) {
+        setFieldErrors(requestError.fieldErrors);
+        showAlert(requestError.message, "error");
+      } else {
+        showAlert("We couldn't verify the code right now. Please check it and try again.", "error");
+      }
+    } finally {
+      setSignupOtpVerifying(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitting(true);
     setFieldErrors({});
     setFormError("");
     setStatusMessage("");
     setDeviceConflict(null);
+
+    if (mode === "register") {
+      const blocker = getSignupBlocker();
+      if (blocker) {
+        if (blocker.field) {
+          setFieldErrors({ [blocker.field]: blocker.message });
+        }
+        showAlert(blocker.message, "warning");
+        return;
+      }
+    }
+
+    setSubmitting(true);
     try {
       if (mode === "login") {
         const res = await login({ username, password });
@@ -380,12 +487,13 @@ export function AccessPage({ mode }: AccessPageProps) {
         }
       } else {
         await register({
-          username,
-          email: email.trim().toLowerCase(),
+          username: username.trim(),
+          email: cleanSignupEmail,
           password,
-          email_otp: signupOtp.trim() || undefined,
+          email_verification_token: signupVerificationToken,
+          accepted_terms: true,
         });
-        showAlert("Account created successfully! Welcome to DhanSetu.", "success");
+        showAlert("Account created successfully! Welcome to Finubria.", "success");
       }
       const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
       navigate(redirectTo, { replace: true });
@@ -588,7 +696,9 @@ export function AccessPage({ mode }: AccessPageProps) {
 
   async function replaceOldestAndContinue() {
     if (!deviceConflict) return;
-    setSubmitting(true);
+    const isGoogleConflict = Boolean(deviceConflict.pendingGoogleCredential);
+    if (isGoogleConflict) setGoogleSubmitting(true);
+    else setSubmitting(true);
     const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
     try {
       if (deviceConflict.pendingGoogleCredential) {
@@ -603,7 +713,8 @@ export function AccessPage({ mode }: AccessPageProps) {
       const msg =
         requestError instanceof Error ? requestError.message : "Could not replace oldest device.";
       showAlert(msg, "error");
-      setSubmitting(false);
+      if (isGoogleConflict) setGoogleSubmitting(false);
+      else setSubmitting(false);
     }
   }
 
@@ -645,7 +756,7 @@ export function AccessPage({ mode }: AccessPageProps) {
       <div className="ds-auth-shell">
         <section className="access-card ds-fade-up ds-auth-card ds-auth-twilight-card">
         <Link className="brand access-brand" to="/overview">
-          <span className="brand-mark ds-brand-glow">{brandMark}</span>
+          <img className="brand-mark brand-logo-img ds-brand-glow" src="/finubria-logo.svg" alt="" width={40} height={40} />
           <span>{brandName}</span>
         </Link>
         <div key={`${mode}-${authView}-${forgotStep}`} className="ds-form-step-enter">
@@ -669,10 +780,12 @@ export function AccessPage({ mode }: AccessPageProps) {
             <button
               className="primary-button"
               type="button"
-              disabled={submitting}
+              disabled={submitting || googleSubmitting}
               onClick={() => void replaceOldestAndContinue()}
             >
-              Sign out oldest device &amp; continue
+              {submitting || googleSubmitting
+                ? "Signing out oldest device…"
+                : "Sign out oldest device & continue"}
             </button>
           </div>
         )}
@@ -891,6 +1004,7 @@ export function AccessPage({ mode }: AccessPageProps) {
           <form
             className="access-form"
             autoComplete="off"
+            noValidate={mode === "register"}
             onSubmit={(event) => void handleSubmit(event)}
           >
             <FormField
@@ -898,7 +1012,10 @@ export function AccessPage({ mode }: AccessPageProps) {
               label="Username"
               autoComplete="off"
               value={username}
-              onChange={(event) => setUsername(event.target.value)}
+              onChange={(event) => {
+                setUsername(event.target.value);
+                if (fieldErrors.username) setFieldErrors((curr) => ({ ...curr, username: "" }));
+              }}
               error={fieldErrors.username}
               required
             />
@@ -910,43 +1027,110 @@ export function AccessPage({ mode }: AccessPageProps) {
                   type="email"
                   autoComplete="off"
                   value={email}
-                  onChange={(event) => setEmail(event.target.value)}
+                  disabled={isSignupEmailVerified}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    if (signupOtpSent || signupEmailVerified || signupVerificationToken) {
+                      setSignupOtpSent(false);
+                      setSignupEmailVerified(false);
+                      setSignupVerificationToken("");
+                      setSignupOtp("");
+                    }
+                    if (fieldErrors.email || fieldErrors.email_otp) {
+                      setFieldErrors((curr) => ({ ...curr, email: "", email_otp: "" }));
+                    }
+                  }}
                   error={fieldErrors.email}
                   required
                 />
-                <div className="access-links-row" style={{ marginTop: -8 }}>
-                  <span className="password-guidance" style={{ margin: 0 }}>
-                    {signupOtpSent ? "Code sent — check your inbox" : "Verify your email (recommended)"}
-                  </span>
-                  <button
-                    className="access-link-button"
-                    type="button"
-                    disabled={signupOtpSending || signupOtpCooldown > 0 || !email.trim()}
-                    onClick={() => void handleSendSignupOtp()}
-                  >
-                    {signupOtpSending
-                      ? "Sending…"
-                      : signupOtpCooldown > 0
-                        ? `Resend OTP in ${signupOtpCooldown}s`
-                        : signupOtpSent
-                          ? "Resend OTP"
-                          : "Send email OTP"}
-                  </button>
-                </div>
-                {signupOtpSent && (
-                  <FormField
-                    id="signup_email_otp"
-                    label="6-digit email verification code"
-                    inputMode="numeric"
-                    maxLength={6}
-                    autoComplete="one-time-code"
-                    placeholder="Enter 6-digit OTP"
-                    value={signupOtp}
-                    onChange={(event) =>
-                      setSignupOtp(event.target.value.replace(/\D+/g, "").slice(0, 6))
-                    }
-                    error={fieldErrors.email_otp}
-                  />
+                {isSignupEmailVerified ? (
+                  <div className="auth-verified-bar" role="status">
+                    <span>✓ Email verified ({cleanSignupEmail})</span>
+                    <button
+                      className="access-link-button"
+                      type="button"
+                      onClick={() => {
+                        setSignupEmailVerified(false);
+                        setSignupVerificationToken("");
+                        setSignupOtpSent(false);
+                        setSignupOtp("");
+                        setStatusMessage("");
+                      }}
+                    >
+                      Change
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="access-links-row" style={{ marginTop: -8 }}>
+                      <span className="password-guidance" style={{ margin: 0 }}>
+                        {signupOtpSent
+                          ? "Code sent — enter it below to verify"
+                          : "Email verification required to create account"}
+                      </span>
+                      <button
+                        className="access-link-button"
+                        type="button"
+                        disabled={signupOtpSending || signupOtpCooldown > 0 || !isValidSignupEmail}
+                        onClick={() => void handleSendSignupOtp()}
+                      >
+                        {signupOtpSending
+                          ? "Sending…"
+                          : signupOtpCooldown > 0
+                            ? `Resend in ${signupOtpCooldown}s`
+                            : signupOtpSent
+                              ? "Resend code"
+                              : "Send code"}
+                      </button>
+                    </div>
+                    {signupOtpSent && (
+                      <div className="auth-otp-panel">
+                        <label
+                          htmlFor="signup_email_otp"
+                          className="password-guidance"
+                          style={{ margin: 0 }}
+                        >
+                          Enter the 6-digit code sent to your inbox
+                        </label>
+                        <div className="auth-otp-verify-row">
+                          <input
+                            id="signup_email_otp"
+                            className="auth-otp-input"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            autoComplete="one-time-code"
+                            placeholder="••••••"
+                            value={signupOtp}
+                            onChange={(event) => {
+                              setSignupOtp(event.target.value.replace(/\D+/g, "").slice(0, 6));
+                              if (fieldErrors.email_otp) {
+                                setFieldErrors((curr) => ({ ...curr, email_otp: "" }));
+                              }
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="auth-verify-btn"
+                            disabled={signupOtpVerifying || signupOtp.length !== 6}
+                            onClick={() => void handleVerifySignupOtp()}
+                          >
+                            {signupOtpVerifying ? "Verifying…" : "Verify code"}
+                          </button>
+                        </div>
+                        {fieldErrors.email_otp && (
+                          <span className="field-error" role="alert">
+                            {fieldErrors.email_otp}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {!signupOtpSent && fieldErrors.email_otp && (
+                      <span className="field-error" role="alert" style={{ marginTop: -6 }}>
+                        {fieldErrors.email_otp}
+                      </span>
+                    )}
+                  </>
                 )}
               </>
             )}
@@ -956,20 +1140,81 @@ export function AccessPage({ mode }: AccessPageProps) {
               type="password"
               autoComplete="new-password"
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                if (fieldErrors.password) setFieldErrors((curr) => ({ ...curr, password: "" }));
+              }}
               error={fieldErrors.password}
               minLength={8}
               required
             />
             {mode === "register" && (
-              <p className="password-guidance">
-                Use at least 8 characters and avoid a commonly used password.
-              </p>
+              <>
+                <p className="password-guidance">
+                  Use at least 8 characters and avoid a commonly used password.
+                </p>
+                <div className="auth-terms-row">
+                  <label className="auth-terms-label" htmlFor="signup-accept-terms">
+                    <input
+                      id="signup-accept-terms"
+                      type="checkbox"
+                      checked={acceptedTerms}
+                      onChange={(e) => {
+                        setAcceptedTerms(e.target.checked);
+                        if (e.target.checked && fieldErrors.accepted_terms) {
+                          setFieldErrors((curr) => ({ ...curr, accepted_terms: "" }));
+                        }
+                      }}
+                    />
+                    <span>
+                      I agree to the{" "}
+                      <button
+                        type="button"
+                        className="auth-terms-link"
+                        onClick={() => setTermsOpen(true)}
+                      >
+                        Terms &amp; Conditions
+                      </button>
+                    </span>
+                  </label>
+                  {fieldErrors.accepted_terms && (
+                    <span className="field-error" role="alert">{fieldErrors.accepted_terms}</span>
+                  )}
+                </div>
+
+                <div className="auth-signup-checklist" aria-label="Account creation requirements">
+                  <span className={`auth-check-item${hasValidSignupUsername && isValidSignupEmail ? " is-done" : ""}`}>
+                    {hasValidSignupUsername && isValidSignupEmail ? "✓" : "○"} Name &amp; email
+                  </span>
+                  <span className={`auth-check-item${isSignupEmailVerified ? " is-done" : ""}`}>
+                    {isSignupEmailVerified ? "✓" : "○"} Email verified
+                  </span>
+                  <span className={`auth-check-item${hasValidSignupPassword ? " is-done" : ""}`}>
+                    {hasValidSignupPassword ? "✓" : "○"} Password (8+ chars)
+                  </span>
+                  <span className={`auth-check-item${acceptedTerms ? " is-done" : ""}`}>
+                    {acceptedTerms ? "✓" : "○"} Terms accepted
+                  </span>
+                </div>
+              </>
             )}
             <button
-              className="primary-button access-submit"
+              className={`primary-button access-submit${mode === "register" && !canSubmitSignup ? " is-gated" : ""}`}
               type="submit"
-              disabled={submitting || loading}
+              aria-disabled={mode === "register" && !canSubmitSignup}
+              disabled={submitting || googleSubmitting || loading}
+              onClick={(event) => {
+                if (mode === "register" && !canSubmitSignup) {
+                  event.preventDefault();
+                  const blocker = getSignupBlocker();
+                  if (blocker) {
+                    if (blocker.field) {
+                      setFieldErrors({ [blocker.field]: blocker.message });
+                    }
+                    showAlert(blocker.message, "warning");
+                  }
+                }
+              }}
             >
               {submitting ? (
                 <span className="ds-btn-spinner-wrap">
@@ -1005,7 +1250,12 @@ export function AccessPage({ mode }: AccessPageProps) {
           <>
             <div className="auth-divider" aria-hidden="true">or</div>
             <div className="google-signin-section">
-              {googleConfig?.enabled ? (
+              {googleSubmitting ? (
+                <div className="google-loading-pill" role="status" aria-live="polite">
+                  <span className="ds-btn-spinner" aria-hidden="true" />
+                  <span>Signing in with Google…</span>
+                </div>
+              ) : googleConfig?.enabled ? (
                 <div className="google-button-container" ref={googleButtonRef} />
               ) : (
                 <>
@@ -1032,10 +1282,41 @@ export function AccessPage({ mode }: AccessPageProps) {
         </p>
         </div>
       </section>
-      <p className="ds-auth-footnote">
-        {brandName} · Your money. Your trust. Your control.
-      </p>
+      <footer className="ds-auth-footnote">
+        <span>{brandName} · Your money. Your trust. Your control.</span>
+        <span className="ds-auth-foot-links">
+          <a
+            href="https://docs.google.com/forms/d/e/1FAIpQLSfaZq2cz_gZ7JdQI-3QuQgtv4hUh8uQTVwh51BBMm1CdyoIXw/viewform?usp=publish-editor"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Send feedback
+          </a>
+          <span aria-hidden="true">·</span>
+          <span>
+            © 2027{" "}
+            <a href="https://yuktigenesis.com/" target="_blank" rel="noopener noreferrer">
+              Yukti Genesis
+            </a>
+          </span>
+        </span>
+      </footer>
       </div>
+      <Suspense fallback={null}>
+        {termsOpen && (
+          <ContentInfoModal
+            open={termsOpen}
+            sectionKey="terms"
+            onClose={() => setTermsOpen(false)}
+            isAcceptedOverride={acceptedTerms}
+            onAcceptOverride={() => {
+              setAcceptedTerms(true);
+              setFieldErrors((curr) => ({ ...curr, accepted_terms: "" }));
+              showAlert("Terms & Conditions accepted.", "success");
+            }}
+          />
+        )}
+      </Suspense>
     </main>
   );
 }

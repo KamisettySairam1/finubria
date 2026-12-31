@@ -45,8 +45,15 @@ export function LoanScheduleModal({
 
   if (!loan) return null;
 
+  const isLent = loan.direction === "lent";
   const principalNum = Number(loan.principal);
   const totalInterest = data?.summary.total_interest ?? 0;
+  const totalDays = data?.tenure_months ? Math.max(1, Math.round((data.tenure_months / 12) * 365)) : 365;
+  const dailyEmi =
+    data?.summary.estimated_emi !== null && data?.summary.estimated_emi !== undefined
+      ? data.summary.estimated_emi / 30
+      : null;
+  const dailyInterest = totalInterest > 0 ? totalInterest / totalDays : 0;
   const principalShare =
     principalNum + totalInterest > 0
       ? Math.round((principalNum / (principalNum + totalInterest)) * 100)
@@ -92,13 +99,18 @@ export function LoanScheduleModal({
             <>
               <div className="overview-metrics-grid loan-modal-kpis">
                 <article className="overview-metric">
-                  <span>Monthly EMI</span>
+                  <span>{isLent ? "Monthly inflow" : "Monthly EMI"}</span>
                   <strong className="overview-metric-value">
                     {data.summary.estimated_emi !== null
                       ? formatMoney(String(data.summary.estimated_emi), data.currency)
                       : "One-time"}
                   </strong>
-                  <p>{formatTenureLabel(data.tenure_months)}</p>
+                  <p>
+                    {formatTenureLabel(data.tenure_months)}
+                    {dailyEmi !== null
+                      ? ` (~${formatMoney(dailyEmi.toFixed(dailyEmi < 100 ? 2 : 0), data.currency)}/day)`
+                      : ""}
+                  </p>
                 </article>
                 <article className="overview-metric health-card-warning">
                   <span>Effective rate</span>
@@ -114,17 +126,22 @@ export function LoanScheduleModal({
                     {data.is_rate_estimated ? " · Estimated" : ""}
                   </p>
                 </article>
-                <article className="overview-metric health-card-danger">
-                  <span>Total interest</span>
-                  <strong className="overview-metric-value negative">
+                <article className={`overview-metric ${isLent ? "health-card-safe" : "health-card-danger"}`}>
+                  <span>{isLent ? "Interest you earn" : "Total interest paid"}</span>
+                  <strong className={`overview-metric-value ${isLent ? "positive" : "negative"}`}>
                     {data.summary.total_interest !== null
-                      ? formatMoney(String(data.summary.total_interest), data.currency)
+                      ? `${isLent && totalInterest > 0 ? "+" : ""}${formatMoney(String(data.summary.total_interest), data.currency)}`
                       : "—"}
                   </strong>
-                  <p>{interestShare}% of total cost</p>
+                  <p>
+                    {interestShare}% of total
+                    {dailyInterest > 0
+                      ? ` (~${formatMoney(dailyInterest.toFixed(dailyInterest < 100 ? 2 : 0), data.currency)}/day)`
+                      : ""}
+                  </p>
                 </article>
                 <article className="overview-metric">
-                  <span>Total payable</span>
+                  <span>{isLent ? "Total receivable" : "Total payable"}</span>
                   <strong className="overview-metric-value">
                     {formatMoney(String(data.summary.total_payable), data.currency)}
                   </strong>

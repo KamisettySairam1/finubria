@@ -25,6 +25,9 @@ export type AuthenticatedUser = {
   avatar_url?: string;
   preferred_currency?: string;
   preferred_timezone?: string;
+  preferred_language?: string;
+  accepted_terms_version?: string;
+  accepted_terms_at?: string | null;
   email_verified?: boolean;
   account_recovered?: boolean;
   recovered_message?: string;
@@ -77,6 +80,8 @@ export type ActiveSessionsResponse = {
 export type RegistrationDetails = Credentials & {
   email: string;
   email_otp?: string;
+  email_verification_token?: string;
+  accepted_terms?: boolean;
 };
 
 export type UserProfile = {
@@ -104,6 +109,9 @@ export type UserProfile = {
   avatar_url?: string;
   preferred_currency?: string;
   preferred_timezone?: string;
+  preferred_language?: string;
+  accepted_terms_version?: string;
+  accepted_terms_at?: string | null;
   email_verified?: boolean;
   profile_completion?: ProfileCompletion;
 };
@@ -269,6 +277,20 @@ export function sendSignupEmailOtp(
     body: payload,
     csrfToken,
   });
+}
+
+export function verifySignupEmailOtp(
+  payload: { email: string; otp: string },
+  csrfToken: string,
+): Promise<{ verified: boolean; email: string; verification_token: string; detail: string }> {
+  return apiRequest<{ verified: boolean; email: string; verification_token: string; detail: string }>(
+    "/auth/register/verify-otp/",
+    {
+      method: "POST",
+      body: payload,
+      csrfToken,
+    },
+  );
 }
 
 export function deleteAccount(csrfToken: string): Promise<{ detail: string }> {

@@ -31,6 +31,7 @@ type SessionContextValue = {
   register: (details: RegistrationDetails) => Promise<AuthenticatedUser>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  updateUser: (patch: Partial<AuthenticatedUser>) => void;
 };
 
 const SessionContext = createContext<SessionContextValue | null>(null);
@@ -57,6 +58,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const updateUser = useCallback((patch: Partial<AuthenticatedUser>) => {
+    setUser((curr) => {
+      if (!curr) return curr;
+      const merged = { ...curr, ...patch };
+      userFingerprintRef.current = JSON.stringify({
+        ...merged,
+        account_recovered: undefined,
+        recovered_message: undefined,
+      });
+      return merged;
+    });
+  }, []);
+
   async function refresh() {
     const [csrf, session] = await Promise.all([
       fetchCsrfToken(),
@@ -76,32 +90,50 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([fetchCsrfToken(), fetchSession()]).then(
-      ([csrf, session]) => {
+    // Fetch session & CSRF concurrently; unlock the UI as soon as session resolves
+    // so users don't stare at a loader if CSRF finishes slightly later.
+    void fetchCsrfToken()
+      .then((csrf) => {
+        if (active) setCsrfToken(csrf);
+      })
+      .catch(() => {
+        // CSRF will be retried on first mutation via authenticate()
+      });
+
+    const loadInitialSession = async (attempt = 0) => {
+      try {
+        const session = await fetchSession();
         if (!active) return;
-        setCsrfToken(csrf);
         if (session.authenticated) {
           applySession(session);
         } else {
           userFingerprintRef.current = "";
           setUser(null);
-        }
-        if (!session.authenticated && session.session_end_message) {
-          setError(session.session_end_message);
+          if (session.session_end_message) {
+            setError(session.session_end_message);
+          }
         }
         lastSyncAtRef.current = Date.now();
         setLoading(false);
-      },
-      (error: unknown) => {
+      } catch (err: unknown) {
         if (!active) return;
-        setError(error instanceof Error ? error.message : "Could not connect to your account.");
+        // One calm automatic retry handles Render Free cold-start hiccups without forcing F5
+        if (attempt === 0) {
+          window.setTimeout(() => {
+            if (active) void loadInitialSession(1);
+          }, 1500);
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Could not connect to your account.");
         setLoading(false);
-      },
-    );
+      }
+    };
+
+    void loadInitialSession(0);
     return () => {
       active = false;
     };
-  }, []);
+  }, [applySession]);
 
   useEffect(() => {
     function handleSessionEnded(event: Event) {
@@ -116,8 +148,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         return null;
       });
     }
-    window.addEventListener("dhansetu:session-ended", handleSessionEnded);
-    return () => window.removeEventListener("dhansetu:session-ended", handleSessionEnded);
+    window.addEventListener("app:session-ended", handleSessionEnded);
+    return () => window.removeEventListener("app:session-ended", handleSessionEnded);
   }, []);
 
   // Multi-device active-tab live sync: polls every 25s ONLY while tab is visible,
@@ -139,7 +171,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         if (session.authenticated) {
           applySession(session);
-          window.dispatchEvent(new CustomEvent("dhansetu:sync-tick"));
+          window.dispatchEvent(new CustomEvent("app:sync-tick"));
         } else {
           userFingerprintRef.current = "";
           setUser(null);
@@ -232,7 +264,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   return (
     <SessionContext.Provider
-      value={{ user, csrfToken, loading, error, login, loginWithGoogle, register, logout, refresh }}
+      value={{ user, csrfToken, loading, error, login, loginWithGoogle, register, logout, refresh, updateUser }}
     >
       {children}
     </SessionContext.Provider>

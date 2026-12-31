@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
+import { useI18n } from "../i18n/I18nContext";
 import { DataTable } from "../components/ui/DataTable";
 import { ExportButtons } from "../components/ui/ExportButtons";
 import { BarChart } from "../components/ui/BarChart";
@@ -10,6 +11,13 @@ import { ComboField, FormField, MoneyField } from "../components/ui/FormField";
 import { LineChart, type ChartPoint, type ChartSeries } from "../components/ui/LineChart";
 import { PageStatus } from "../components/ui/PageStatus";
 import { useModalScrollLock } from "../components/ui/useModalScrollLock";
+
+const QuickAddModal = lazy(() =>
+  import("../components/ui/QuickAddModal").then((m) => ({ default: m.QuickAddModal })),
+);
+const BulkImportModal = lazy(() =>
+  import("../features/transactions/BulkImportModal").then((m) => ({ default: m.BulkImportModal })),
+);
 import { ReportHoverButton } from "../features/complaints/ReportModal";
 import { createTransaction, listTransactions } from "../features/transactions/api";
 import type { TransactionRecord } from "../features/transactions/types";
@@ -96,10 +104,15 @@ function KpiCard({
 }
 
 export function DashboardPage() {
-  const { csrfToken } = useSession();
+  const { user, csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
   const { getMeta } = useFeatureConfig();
+  const { t } = useI18n();
   const meta = getMeta("overview");
+  const hourNow = new Date().getHours();
+  const greetingPrefix =
+    hourNow < 12 ? "Good morning" : hourNow < 17 ? "Good afternoon" : "Good evening";
+  const firstName = (user?.display_name || "there").split(/\s+/)[0];
 
   const [period, setPeriod] = useState<SummaryPeriod>("month");
   const [summary, setSummary] = useState<FinancialSummary | null>(null);
@@ -114,6 +127,8 @@ export function DashboardPage() {
   const [extraDate, setExtraDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [savingExtra, setSavingExtra] = useState(false);
   const [guideDismissed, setGuideDismissed] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
 
   const closeExtraIncome = useCallback(() => {
     setExtraIncomeOpen(false);
@@ -182,9 +197,9 @@ export function DashboardPage() {
       );
     };
 
-    window.addEventListener("dhansetu:sync-tick", onSync);
+    window.addEventListener("app:sync-tick", onSync);
     return () => {
-      window.removeEventListener("dhansetu:sync-tick", onSync);
+      window.removeEventListener("app:sync-tick", onSync);
     };
   }, [period]);
 
@@ -260,12 +275,12 @@ export function DashboardPage() {
   const rateHealth = savingsRateHealth(savingsRateNum, totalIncomeNum > 0);
   const spendHealth: HealthMeta =
     expensesNum === 0
-      ? { tone: "safe", label: "Low" }
+      ? { tone: "safe", label: t("overview.low", "Low") }
       : totalIncomeNum > 0 && expensesNum > totalIncomeNum
-        ? { tone: "danger", label: "Over" }
+        ? { tone: "danger", label: t("overview.over", "Over") }
         : totalIncomeNum > 0 && expensesNum >= totalIncomeNum * 0.8
-          ? { tone: "warning", label: "Near cap" }
-          : { tone: "neutral", label: "Tracked" };
+          ? { tone: "warning", label: t("overview.nearCap", "Near cap") }
+          : { tone: "neutral", label: t("overview.tracked", "Tracked") };
 
   const chartPoints: ChartPoint[] = (summary?.monthly_cash_flow ?? []).map((month) => ({
     label: month.month,
@@ -277,10 +292,21 @@ export function DashboardPage() {
 
   return (
     <>
+      {/* Calm personal greeting banner */}
+      <section className="ov-greeting-strip" aria-label="Welcome">
+        <div className="ov-greeting-copy">
+          <strong>{greetingPrefix}, {firstName}</strong>
+          <span>{periodLabel} · Calm snapshot of your income, spend &amp; everyday tools.</span>
+        </div>
+        <Link className="ov-greeting-pill" to="/settings">
+          Preferences <span aria-hidden="true">↗</span>
+        </Link>
+      </section>
+
       {/* 1. Compact Header Row + Period Switcher (minimal text, max room for numbers) */}
       <section className="overview-header ov-top-bar">
         <div className="ov-title-row">
-          <h1>{String(meta.display_name || "Overview")}</h1>
+          <h1>{t("nav.overview", String(meta.display_name || "Overview"))}</h1>
           <span className="ov-period-pill">{periodLabel}</span>
         </div>
 
@@ -292,7 +318,7 @@ export function DashboardPage() {
               aria-pressed={period === "month"}
               onClick={() => setPeriod("month")}
             >
-              Monthly
+              {t("overview.monthly", "Monthly")}
             </button>
             <button
               type="button"
@@ -300,7 +326,7 @@ export function DashboardPage() {
               aria-pressed={period === "year"}
               onClick={() => setPeriod("year")}
             >
-              Yearly
+              {t("overview.yearly", "Yearly")}
             </button>
           </div>
           <div className="overview-actions">
@@ -309,12 +335,16 @@ export function DashboardPage() {
               type="button"
               onClick={() => setExtraIncomeOpen(true)}
             >
-              <span aria-hidden="true">+</span> Extra income
+              <span aria-hidden="true">+</span> {t("overview.extraIncome", "Extra income")}
             </button>
-            <Link className="secondary-button" to="/reports">Reports</Link>
-            <Link className="primary-button" to="/transactions">
-              <span aria-hidden="true">+</span> Add transaction
-            </Link>
+            <Link className="secondary-button" to="/reports">{t("overview.reports", "Reports")}</Link>
+            <button
+              className="primary-button ov-primary-add-btn"
+              type="button"
+              onClick={() => setQuickAddOpen(true)}
+            >
+              <span aria-hidden="true">+</span> {t("nav.add", "Add")}
+            </button>
           </div>
         </div>
       </section>
@@ -375,37 +405,35 @@ export function DashboardPage() {
           <section className="overview-section ov-kpi-section" aria-label={isYear ? "Yearly cash flow" : "Monthly cash flow"}>
             <div className="ov-kpi-grid">
               <KpiCard
-                label={isYear ? "Regular income (YTD)" : "Monthly regular pay"}
+                label={isYear ? t("overview.yearlyRegularPay", "Regular income (YTD)") : t("overview.monthlyRegularPay", "Monthly regular pay")}
                 value={formatMoney(String(basePeriodNum))}
                 note={
                   baseMonthlyNum > 0
                     ? isYear
                       ? `${formatMoney(String(baseMonthlyNum))}/mo × ${periodMonths} mo`
-                      : "Recurring from your profile pay"
+                      : t("overview.recurringProfile", "Recurring from your profile pay")
                     : "Not set yet in Profile"
                 }
                 tone={baseMonthlyNum > 0 ? "positive" : ""}
-                health={baseMonthlyNum > 0 ? { tone: "safe", label: "Active" } : { tone: "warning", label: "Set pay" }}
-                action={{ label: "Update pay →", to: "/settings" }}
+                health={baseMonthlyNum > 0 ? { tone: "safe", label: t("overview.active", "Active") } : { tone: "warning", label: "Set pay" }}
+                action={{ label: t("overview.updatePay", "Update pay →"), to: "/settings" }}
               />
               <KpiCard
-                label={isYear ? "Extra sources (YTD)" : "Extra income sources"}
+                label={isYear ? "Extra sources (YTD)" : t("overview.extraIncomeSources", "Extra income sources")}
                 value={formatMoney(String(additionalIncomeNum))}
                 note={
                   additionalIncomeNum > 0
                     ? isYear
                       ? "Bonuses, freelance & one-time inflows this year"
                       : "Bonuses, freelance & side income this month"
-                    : isYear
-                      ? "No extra income recorded this year"
-                      : "No extra income recorded this month"
+                    : t("overview.noExtraIncome", "No extra income recorded this period")
                 }
                 tone={additionalIncomeNum > 0 ? "positive" : ""}
-                health={additionalIncomeNum > 0 ? { tone: "safe", label: "Bonus" } : { tone: "neutral", label: "Optional" }}
-                action={{ label: "+ Add extra", onClick: () => setExtraIncomeOpen(true) }}
+                health={additionalIncomeNum > 0 ? { tone: "safe", label: "Bonus" } : { tone: "neutral", label: t("overview.optional", "Optional") }}
+                action={{ label: t("overview.addExtra", "+ Add extra"), onClick: () => setExtraIncomeOpen(true) }}
               />
               <KpiCard
-                label={isYear ? "Total spent (YTD)" : "Expenses recorded"}
+                label={isYear ? "Total spent (YTD)" : t("overview.expensesRecorded", "Expenses recorded")}
                 value={formatMoney(String(expensesNum))}
                 note={
                   totalIncomeNum > 0
@@ -414,55 +442,142 @@ export function DashboardPage() {
                 }
                 tone="negative"
                 health={spendHealth}
-                action={{ label: "View spend →", to: "/transactions" }}
+                action={{ label: t("overview.viewSpend", "View spend →"), to: "/transactions" }}
               />
               <KpiCard
-                label={isYear ? "Left over (YTD)" : "Left over this month"}
+                label={isYear ? t("overview.leftOverYear", "Left over (YTD)") : t("overview.leftOverMonth", "Left over this month")}
                 value={formatMoney(String(leftOverNum))}
                 note={`Savings rate: ${savingsRateNum.toFixed(1)}% (target 20%+)`}
-                health={totalIncomeNum > 0 ? cashHealth : rateHealth}
+                health={
+                  totalIncomeNum > 0
+                    ? {
+                        ...cashHealth,
+                        label: cashHealth.tone === "safe" ? t("overview.healthy", cashHealth.label) : cashHealth.tone === "danger" ? t("overview.deficit", cashHealth.label) : cashHealth.label,
+                      }
+                    : rateHealth
+                }
               />
             </div>
 
             {/* Crisp 1-line equation strip so anyone understands the exact calculation immediately */}
             <div className="ov-equation-bar" aria-label="Cash flow calculation breakdown">
               <span className="ov-eq-chip">
-                <small>Regular</small>
+                <small>{t("overview.regular", "Regular")}</small>
                 <strong>{formatMoney(String(basePeriodNum))}</strong>
               </span>
               <span className="ov-eq-op" aria-hidden="true">+</span>
               <span className="ov-eq-chip">
-                <small>Extra</small>
+                <small>{t("overview.extra", "Extra")}</small>
                 <strong>{formatMoney(String(additionalIncomeNum))}</strong>
               </span>
               <span className="ov-eq-op" aria-hidden="true">−</span>
               <span className="ov-eq-chip is-spend">
-                <small>Spent</small>
+                <small>{t("overview.spent", "Spent")}</small>
                 <strong>{formatMoney(String(expensesNum))}</strong>
               </span>
               <span className="ov-eq-op" aria-hidden="true">=</span>
               <span className={`ov-eq-chip is-result tone-${cashHealth.tone}`}>
-                <small>{leftOverNum >= 0 ? "Remaining" : "Shortfall"}</small>
+                <small>{leftOverNum >= 0 ? t("overview.remaining", "Remaining") : t("overview.shortfall", "Shortfall")}</small>
                 <strong>{formatMoney(String(leftOverNum))}</strong>
               </span>
+            </div>
+          </section>
+
+          {/* Explore Finubria Ecosystem Band (calm horizontal carousel on mobile, 6-up grid on desktop) */}
+          <section className="ov-explore-band" aria-label="Explore Finubria tools">
+            <div className="ov-explore-head">
+              <div>
+                <h2>Explore your money tools</h2>
+                <p>Everyday shortcuts, all in one calm place</p>
+              </div>
+            </div>
+            <div className="ov-explore-grid">
+              <Link className="ov-explore-card" to="/notes">
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-amber" aria-hidden="true">📝</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>{t("notes.title", "Notes")}</strong>
+                  <small>Unlimited text</small>
+                </div>
+              </Link>
+              <button
+                type="button"
+                className="ov-explore-card"
+                onClick={() => window.dispatchEvent(new CustomEvent("app:open-calculator"))}
+              >
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-sky" aria-hidden="true">🧮</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>EMI &amp; Return</strong>
+                  <small>Pay or earn</small>
+                </div>
+              </button>
+              <button
+                type="button"
+                className="ov-explore-card"
+                onClick={() => setBulkImportOpen(true)}
+              >
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-mint" aria-hidden="true">📄</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>Bulk Import</strong>
+                  <small>PDF, Excel, CSV</small>
+                </div>
+              </button>
+              <Link className="ov-explore-card" to="/reminders">
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-rose" aria-hidden="true">◷</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>{t("nav.item.reminders", "Reminders")}</strong>
+                  <small>Dues &amp; alerts</small>
+                </div>
+              </Link>
+              <Link className="ov-explore-card" to="/loans">
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-teal" aria-hidden="true">▤</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>{t("nav.item.loans", "Loans")}</strong>
+                  <small>EMIs &amp; lent</small>
+                </div>
+              </Link>
+              <Link className="ov-explore-card" to="/blogs">
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-violet" aria-hidden="true">📰</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>Pulse Blogs</strong>
+                  <small>Tax, GST, RBI</small>
+                </div>
+              </Link>
             </div>
           </section>
 
           {/* 3. Charts strictly matching selected period */}
           <div className="overview-chart-grid overview-primary-charts">
             <LineChart
-              title={isYear ? "Cash flow trend (this year)" : reportPage.chartTitle}
+              title={isYear ? `${t("overview.cashFlow", "Cash flow")} (${t("overview.yearly", "Yearly")})` : t("overview.cashFlow", reportPage.chartTitle)}
               description={
                 isYear
                   ? `Monthly income and expenses from Jan through ${monthNames[today.getMonth()]} ${today.getFullYear()}.`
-                  : reportPage.chartDescription
+                  : t("overview.cashFlowSub", reportPage.chartDescription)
               }
               points={chartPoints}
               series={chartSeries}
               emptyDescription={reportPage.emptyChartDescription}
             />
             <BarChart
-              title="Where spending went"
+              title={t("overview.whereSpendingWent", "Where spending went")}
               description={
                 isYear
                   ? `Recorded expenses by category for ${periodLabel}.`
@@ -487,12 +602,12 @@ export function DashboardPage() {
             />
             <div className="ov-nw-header">
               <div className="ov-nw-title-row">
-                <h2 id="networth-heading">Net Worth</h2>
-                <span className="ov-period-pill">All-time</span>
+                <h2 id="networth-heading">{t("overview.netWorth", "Net Worth")}</h2>
+                <span className="ov-period-pill">{t("overview.allTime", "All-time")}</span>
               </div>
               <div className={`ov-nw-total tone-${netHealth.tone}`}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
-                  <span>Net Worth</span>
+                  <span>{t("overview.netWorth", "Net Worth")}</span>
                   <span className={`health-badge health-${netHealth.tone}`}>{netHealth.label}</span>
                 </div>
                 <strong>{formatMoney(String(netPositionNum))}</strong>
@@ -564,13 +679,13 @@ export function DashboardPage() {
       <section className="panel transactions-panel overview-transactions">
         <div className="panel-heading data-panel-heading">
           <div>
-            <h2>Recent transactions</h2>
+            <h2>{t("overview.recentTransactions", "Recent transactions")}</h2>
             <p>Your latest recorded financial activity.</p>
           </div>
           <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <ExportButtons
-              filename={`dhansetu-overview-${period}`}
-              title={`DhanSetu Overview (${periodLabel})`}
+              filename={`finubria-overview-${period}`}
+              title={`Finubria Overview (${periodLabel})`}
               subtitle={`Net Worth: ${summary ? formatMoney(String(netPositionNum)) : "—"}`}
               columns={[
                 { header: "Date", value: (t) => t.transaction_date },
@@ -676,6 +791,22 @@ export function DashboardPage() {
           </div>
         </div>
       )}
+      <Suspense fallback={null}>
+        {quickAddOpen && (
+          <QuickAddModal
+            open={quickAddOpen}
+            onClose={() => setQuickAddOpen(false)}
+            onOpenBulkImport={() => setBulkImportOpen(true)}
+          />
+        )}
+        {bulkImportOpen && (
+          <BulkImportModal
+            open={bulkImportOpen}
+            onClose={() => setBulkImportOpen(false)}
+            onImported={() => void load(period, undefined, true)}
+          />
+        )}
+      </Suspense>
     </>
   );
 }
