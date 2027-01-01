@@ -76,6 +76,8 @@ class Loan(VersionedRecord):
         default=Frequency.MONTHLY,
     )
     has_monthly_repayment = models.BooleanField(default=True)
+    include_in_monthly_calc = models.BooleanField(default=True)
+    skipped_months = models.JSONField(default=list, blank=True)
     tenure_months = models.PositiveIntegerField(null=True, blank=True)
     start_date = models.DateField(null=True, blank=True)
     monthly_emi = models.DecimalField(

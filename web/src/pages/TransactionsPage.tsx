@@ -20,6 +20,7 @@ import {
   listTransactions,
   updateTransaction,
 } from "../features/transactions/api";
+import { apiRequest } from "../shared/api";
 import { formatMoney } from "../shared/formatters";
 
 const BulkImportModal = lazy(() =>
@@ -53,6 +54,7 @@ const initialForm: TransactionInput = {
   description: "",
   frequency: "one_time",
   recurring_months: null,
+  include_in_monthly_calc: true,
   change_reason: "",
   transaction_date: new Date().toISOString().slice(0, 10),
   counterparty_username: "",
@@ -243,6 +245,7 @@ export function TransactionsPage() {
       description: transaction.description,
       frequency: transaction.frequency ?? "one_time",
       recurring_months: transaction.recurring_months ?? null,
+      include_in_monthly_calc: transaction.include_in_monthly_calc !== false,
       change_reason: "",
       transaction_date: transaction.transaction_date,
     });
@@ -261,6 +264,7 @@ export function TransactionsPage() {
         form.description.trim() === editingTransaction.description.trim() &&
         (form.frequency ?? "one_time") === (editingTransaction.frequency ?? "one_time") &&
         (form.recurring_months ?? null) === (editingTransaction.recurring_months ?? null) &&
+        (form.include_in_monthly_calc !== false) === (editingTransaction.include_in_monthly_calc !== false) &&
         form.transaction_date === editingTransaction.transaction_date;
       if (unchanged) {
         showAlert("No changes to save. Update a field before saving.", "warning");
@@ -639,6 +643,24 @@ export function TransactionsPage() {
                   </div>
                 </div>
               )}
+              <label
+                className="loan-checkbox-row"
+                style={{ gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 8, cursor: "pointer", fontSize: 12.5 }}
+              >
+                <input
+                  type="checkbox"
+                  checked={form.include_in_monthly_calc !== false}
+                  onChange={(e) =>
+                    setForm((curr) => ({ ...curr, include_in_monthly_calc: e.target.checked }))
+                  }
+                />
+                <span>
+                  Include in monthly spending &amp; budget calculation
+                  <small style={{ display: "block", opacity: 0.72, fontWeight: 400 }}>
+                    Uncheck for flexible items (like a gold loan) that you want recorded for history without adding to this month's spend.
+                  </small>
+                </span>
+              </label>
             </div>
             {editingTransaction && (
               <div style={{ gridColumn: "1 / -1" }}>
@@ -848,7 +870,52 @@ export function TransactionsPage() {
                     onClick: () => void handleOpenReceipt(transaction),
                   });
                 }
+                const nowDate = new Date();
+                const currentYm = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}`;
+                const txSkipped = transaction.skipped_months ?? [];
+                const txIncludedThisMonth =
+                  transaction.include_in_monthly_calc !== false && !txSkipped.includes(currentYm);
                 if (transaction.is_owner !== false && canToggle) {
+                  menuItems.push({
+                    key: "toggle-month",
+                    label: txIncludedThisMonth ? `Skip in ${currentYm}` : `Include in ${currentYm}`,
+                    icon: txIncludedThisMonth ? "pause" : "check",
+                    tone: txIncludedThisMonth ? "default" : "success",
+                    disabled: isBusy,
+                    onClick: async () => {
+                      setUpdatingId(transaction.id);
+                      try {
+                        const res = await apiRequest<{
+                          include_in_monthly_calc: boolean;
+                          skipped_months: string[];
+                          detail: string;
+                        }>(`/finance/transactions/${transaction.id}/toggle-month/`, {
+                          method: "POST",
+                          csrfToken,
+                          body: { year_month: currentYm, included: !txIncludedThisMonth },
+                        });
+                        setTransactions((curr) =>
+                          curr.map((item) =>
+                            item.id === transaction.id
+                              ? {
+                                  ...item,
+                                  include_in_monthly_calc: res.include_in_monthly_calc,
+                                  skipped_months: res.skipped_months,
+                                }
+                              : item,
+                          ),
+                        );
+                        showAlert(res.detail);
+                      } catch (err) {
+                        showAlert(
+                          err instanceof Error ? err.message : "Could not update monthly inclusion.",
+                          "error",
+                        );
+                      } finally {
+                        setUpdatingId(null);
+                      }
+                    },
+                  });
                   menuItems.push({
                     key: "toggle",
                     label: transaction.is_active ? "Disable" : "Enable",

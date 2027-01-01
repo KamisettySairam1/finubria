@@ -1225,3 +1225,463 @@ body[data-theme="dark"] .rem-push-bar {
     flex: 0 0 auto !important;
   }
 }
+
+
+/* =====================================================================
+   Salary Budget Maintenance & Animated Progress Bars
+   ===================================================================== */
+.bgt-card {
+  padding: 18px;
+  margin-bottom: 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.bgt-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bgt-loading {
+  display: grid;
+  gap: 10px;
+}
+
+.bgt-direction-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #d5e2f2;
+  background: #f4f8ff;
+}
+
+.bgt-direction-banner.is-on_track {
+  background: #ecfdf5;
+  border-color: #86efac;
+  color: #14532d;
+}
+
+.bgt-direction-banner.is-watch {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #78350f;
+}
+
+.bgt-direction-banner.is-over_budget {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #7f1d1d;
+}
+
+body[data-theme="dark"] .bgt-direction-banner.is-on_track {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(110, 231, 183, 0.35);
+  color: #bbf7d0;
+}
+
+body[data-theme="dark"] .bgt-direction-banner.is-watch {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(252, 211, 77, 0.35);
+  color: #fde68a;
+}
+
+body[data-theme="dark"] .bgt-direction-banner.is-over_budget {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(252, 165, 165, 0.35);
+  color: #fecaca;
+}
+
+.bgt-direction-banner small {
+  display: block;
+  opacity: 0.85;
+  font-size: 0.78rem;
+  margin-top: 2px;
+}
+
+.bgt-dir-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+body[data-theme="dark"] .bgt-dir-icon {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.bgt-salary-box {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #e2eaf4;
+  background: #f8fbff;
+  display: grid;
+  gap: 8px;
+}
+
+body[data-theme="dark"] .bgt-salary-box {
+  background: #132036;
+  border-color: #263a5a;
+}
+
+.bgt-salary-top,
+.bgt-salary-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+}
+
+.bgt-salary-foot {
+  color: #64748b;
+  font-size: 0.75rem;
+}
+
+body[data-theme="dark"] .bgt-salary-foot {
+  color: #9bb0cc;
+}
+
+.bgt-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: #e6edf6;
+  overflow: visible;
+}
+
+.bgt-track.is-lg {
+  height: 12px;
+  overflow: hidden;
+}
+
+body[data-theme="dark"] .bgt-track {
+  background: rgba(148, 179, 224, 0.14);
+}
+
+@keyframes bgt-stripe-flow {
+  0% { background-position: 0 0; }
+  100% { background-position: 40px 0; }
+}
+
+.bgt-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  background-size: 40px 40px;
+}
+
+.bgt-fill.is-salary {
+  background: linear-gradient(90deg, #2563eb, #0ea5e9);
+}
+
+.bgt-fill.is-ok {
+  background-image: linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.22) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.22) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-color: #16a34a;
+  animation: bgt-stripe-flow 1.8s linear infinite;
+}
+
+.bgt-fill.is-watch {
+  background-image: linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.22) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.22) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-color: #d97706;
+  animation: bgt-stripe-flow 1.6s linear infinite;
+}
+
+.bgt-fill.is-over {
+  background-image: linear-gradient(
+    -45deg,
+    rgba(255, 255, 255, 0.24) 25%,
+    transparent 25%,
+    transparent 50%,
+    rgba(255, 255, 255, 0.24) 50%,
+    rgba(255, 255, 255, 0.24) 75%,
+    transparent 75%,
+    transparent
+  );
+  background-color: #dc2626;
+  animation: bgt-stripe-flow 1.2s linear infinite;
+}
+
+.bgt-pace-tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  border-radius: 2px;
+  background: #0f203d;
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+body[data-theme="dark"] .bgt-pace-tick {
+  background: #eef3fb;
+}
+
+.bgt-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.bgt-cat-card {
+  border: 1px solid #e2eaf4;
+  border-radius: 12px;
+  padding: 13px;
+  display: grid;
+  gap: 8px;
+  background: #ffffff;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.bgt-cat-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(15, 32, 61, 0.08);
+}
+
+body[data-theme="dark"] .bgt-cat-card {
+  background: #142138;
+  border-color: #263a5a;
+}
+
+.bgt-cat-top,
+.bgt-cat-nums {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.bgt-cat-nums {
+  font-size: 0.8rem;
+  color: #64748b;
+}
+
+body[data-theme="dark"] .bgt-cat-nums {
+  color: #9bb0cc;
+}
+
+.bgt-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.bgt-pill.is-ok { background: #dcfce7; color: #166534; }
+.bgt-pill.is-watch { background: #fef3c7; color: #92400e; }
+.bgt-pill.is-over { background: #fee2e2; color: #991b1b; }
+
+body[data-theme="dark"] .bgt-pill.is-ok { background: rgba(22, 163, 74, 0.22); color: #86efac; }
+body[data-theme="dark"] .bgt-pill.is-watch { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+body[data-theme="dark"] .bgt-pill.is-over { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+
+.bgt-cat-guidance {
+  font-size: 0.75rem;
+  color: #4f647d;
+}
+
+body[data-theme="dark"] .bgt-cat-guidance {
+  color: #b4c6df;
+}
+
+.bgt-unbudgeted {
+  display: grid;
+  gap: 6px;
+  font-size: 0.8rem;
+  padding-top: 6px;
+  border-top: 1px solid #e6edf6;
+}
+
+body[data-theme="dark"] .bgt-unbudgeted {
+  border-color: #263a5a;
+}
+
+.bgt-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bgt-unbud-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f1f5fb;
+  color: #334155;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+body[data-theme="dark"] .bgt-unbud-chip {
+  background: rgba(148, 179, 224, 0.14);
+  color: #dbeafe;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bgt-fill {
+    transition: none;
+    animation: none !important;
+  }
+}
+
+/* ---- Gift Card / Voucher / Coupon Box in Subscriptions Modal ---- */
+.sub-coupon-box {
+  margin: 12px 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px dashed #b9cae3;
+  background: #f5f9ff;
+  display: grid;
+  gap: 8px;
+}
+
+body[data-theme="dark"] .sub-coupon-box {
+  background: rgba(30, 52, 89, 0.45);
+  border-color: #36507a;
+}
+
+.sub-coupon-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+
+.sub-coupon-head span {
+  color: #5b708b;
+  font-size: 0.76rem;
+}
+
+body[data-theme="dark"] .sub-coupon-head span {
+  color: #9fb5d3;
+}
+
+.sub-coupon-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sub-coupon-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #c5d4ea;
+  background: #ffffff;
+  color: #13223b;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sub-coupon-input:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+body[data-theme="dark"] .sub-coupon-input {
+  background: #132036;
+  border-color: #334a70;
+  color: #eaf1fd;
+}
+
+.sub-coupon-btn {
+  flex: 0 0 auto;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 16px;
+  white-space: nowrap;
+  font-size: 0.82rem;
+}
+
+.sub-coupon-msg {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  padding: 6px 10px;
+  border-radius: 8px;
+}
+
+.sub-coupon-msg.is-error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.sub-coupon-msg.is-ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+body[data-theme="dark"] .sub-coupon-msg.is-error {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+body[data-theme="dark"] .sub-coupon-msg.is-ok {
+  background: rgba(22, 163, 74, 0.2);
+  color: #86efac;
+}
+
+.sub-price-strike {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #7c8da5;
+  text-decoration: line-through;
+  margin-right: 6px;
+}
+
+.sub-price.is-discounted {
+  color: #15803d;
+}
+
+body[data-theme="dark"] .sub-price.is-discounted {
+  color: #4ade80;
+}
+
+.sub-coupon-savings-tag {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #dcfce7;
+  color: #166534;
+}
+
+body[data-theme="dark"] .sub-coupon-savings-tag {
+  background: rgba(22, 163, 74, 0.22);
+  color: #86efac;
+}

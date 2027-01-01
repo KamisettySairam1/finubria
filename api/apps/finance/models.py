@@ -106,6 +106,8 @@ class FinanceTransaction(VersionedRecord):
     )
     recurring_months = models.PositiveIntegerField(null=True, blank=True)
     recurring_end_date = models.DateField(null=True, blank=True)
+    include_in_monthly_calc = models.BooleanField(default=True)
+    skipped_months = models.JSONField(default=list, blank=True)
     change_reason = models.CharField(max_length=240, blank=True, default="")
     receipt_image_encrypted = models.TextField(blank=True, default="", editable=False)
     receipt_mime = models.CharField(max_length=40, blank=True, default="")

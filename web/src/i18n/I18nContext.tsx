@@ -4,11 +4,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { useSession } from "../app/SessionContext";
-import { apiRequest } from "../shared/api";
+import { fetchCsrfToken } from "../features/authentication/api";
+import { apiRequest, ApiError } from "../shared/api";
+import { getAuthToken } from "../shared/authToken";
 import en from "./locales/en.json";
 import hi from "./locales/hi.json";
 import te from "./locales/te.json";
@@ -75,6 +78,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     readCachedDbMap(readInitialLanguage()),
   );
   const [loadingDb, setLoadingDb] = useState(false);
+  const pendingLangRef = useRef<SupportedLanguage | null>(null);
+  const saveSeqRef = useRef(0);
 
   const fetchDbBundle = useCallback(async (lang: SupportedLanguage) => {
     if (lang === "en") {
@@ -101,10 +106,17 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Sync user's server-saved preferred_language on login / multi-device sync
+  // Sync user's server-saved preferred_language on login / multi-device sync,
+  // but never overwrite an in-flight language change the user just clicked.
   useEffect(() => {
     if (user?.preferred_language && isSupportedLanguage(user.preferred_language)) {
       const serverLang = user.preferred_language;
+      if (pendingLangRef.current && serverLang !== pendingLangRef.current) {
+        return;
+      }
+      if (pendingLangRef.current && serverLang === pendingLangRef.current) {
+        pendingLangRef.current = null;
+      }
       if (serverLang !== language) {
         setLanguageState(serverLang);
         setDbTranslations(readCachedDbMap(serverLang));
@@ -124,6 +136,73 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     void fetchDbBundle(language);
   }, [language, fetchDbBundle]);
 
+  const persistLanguageToServer = useCallback(
+    async (next: SupportedLanguage, seq: number) => {
+      const attemptSave = async (token: string) => {
+        await apiRequest("/auth/profile/", {
+          method: "PATCH",
+          body: { preferred_language: next },
+          csrfToken: token || undefined,
+        });
+      };
+
+      try {
+        let token = csrfToken;
+        // Bearer-authenticated sessions don't need CSRF; cookie-only sessions do.
+        if (!token && !getAuthToken()) {
+          try {
+            token = await fetchCsrfToken();
+          } catch {
+            // Try PATCH anyway in case middleware allows it
+          }
+        }
+        try {
+          await attemptSave(token);
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 403) {
+            const freshToken = await fetchCsrfToken();
+            await attemptSave(freshToken);
+          } else {
+            throw err;
+          }
+        }
+        if (saveSeqRef.current === seq) {
+          pendingLangRef.current = null;
+          updateUser({ preferred_language: next });
+        }
+      } catch {
+        // Keep local selection active; next sync won't erase it during this session
+        // and we can retry saving whenever the user clicks or reconnects.
+        if (saveSeqRef.current === seq) {
+          try {
+            window.localStorage.setItem(STORAGE_KEY, next);
+          } catch {
+            // ignore
+          }
+        }
+      }
+    },
+    [csrfToken, updateUser],
+  );
+
+  // If a language save was pending (e.g. offline/cold start), retry once on reconnect or sync tick.
+  useEffect(() => {
+    if (!user) return;
+    const retryPending = () => {
+      if (pendingLangRef.current) {
+        const next = pendingLangRef.current;
+        const seq = ++saveSeqRef.current;
+        void persistLanguageToServer(next, seq);
+      }
+    };
+    window.addEventListener("online", retryPending);
+    window.addEventListener("app:sync-tick", retryPending);
+    return () => {
+      window.removeEventListener("online", retryPending);
+      window.removeEventListener("app:sync-tick", retryPending);
+    };
+  }, [user, persistLanguageToServer]);
+
   const setLanguage = useCallback(
     (next: SupportedLanguage, persistToServer = true) => {
       if (!isSupportedLanguage(next)) return;
@@ -137,19 +216,15 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       }
       // 2. Refresh live DB translations silently
       void fetchDbBundle(next);
-      // 3. Persist preference to account DB & keep local session state in sync
-      if (persistToServer && user && csrfToken) {
+      // 3. Always persist preference to account DB (works for both Bearer & Cookie sessions)
+      if (persistToServer && user) {
+        pendingLangRef.current = next;
+        const seq = ++saveSeqRef.current;
         updateUser({ preferred_language: next });
-        void apiRequest("/auth/profile/", {
-          method: "PATCH",
-          body: { preferred_language: next },
-          csrfToken,
-        }).catch(() => {
-          // Keep instant local UI switch active even if network drops temporarily
-        });
+        void persistLanguageToServer(next, seq);
       }
     },
-    [user, csrfToken, fetchDbBundle, updateUser],
+    [user, fetchDbBundle, updateUser, persistLanguageToServer],
   );
 
   const t = useCallback(

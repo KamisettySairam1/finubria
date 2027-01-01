@@ -26,9 +26,23 @@ def compute_recurring_end_date(start_date: date, recurring_months: int | None) -
     return add_months(start_date, recurring_months - 1)
 
 
+def year_month_key(d: date) -> str:
+    return f"{d.year:04d}-{d.month:02d}"
+
+
+def tx_counts_in_month(tx, target_month_first: date) -> bool:
+    """Returns False if user excluded this transaction globally or skipped it for this specific month."""
+    if not getattr(tx, "include_in_monthly_calc", True):
+        return False
+    skipped = getattr(tx, "skipped_months", None) or []
+    return year_month_key(target_month_first) not in skipped
+
+
 def recurring_applies_to_month(tx, target_month_first: date, *, exclude_start_month: bool = False) -> bool:
-    """Returns True if a monthly recurring transaction is active in `target_month_first`."""
+    """Returns True if a monthly recurring transaction is active and included in `target_month_first`."""
     if getattr(tx, "frequency", "one_time") != "monthly":
+        return False
+    if not tx_counts_in_month(tx, target_month_first):
         return False
     start_idx = month_index(tx.transaction_date)
     target_idx = month_index(target_month_first)

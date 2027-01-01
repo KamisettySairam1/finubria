@@ -71,6 +71,8 @@ export type LoanRecord = LifecycleRecord & {
   rate_spread?: string | null;
   frequency?: RecordFrequency;
   has_monthly_repayment?: boolean;
+  include_in_monthly_calc?: boolean;
+  skipped_months?: string[];
   tenure_months?: number | null;
   start_date?: string | null;
   monthly_emi?: string | null;
@@ -97,6 +99,8 @@ export type LoanInput = {
   rate_spread?: string | null;
   frequency?: RecordFrequency;
   has_monthly_repayment?: boolean;
+  include_in_monthly_calc?: boolean;
+  skipped_months?: string[];
   tenure_months?: number | null;
   start_date?: string | null;
   monthly_emi?: string | null;

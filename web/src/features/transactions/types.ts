@@ -41,6 +41,8 @@ export type TransactionRecord = LifecycleRecord & {
   frequency?: RecordFrequency;
   recurring_months?: number | null;
   recurring_end_date?: string | null;
+  include_in_monthly_calc?: boolean;
+  skipped_months?: string[];
   recurring_progress?: RecurringProgress;
   change_reason?: string;
   transaction_date: string;
@@ -67,6 +69,7 @@ export type TransactionInput = {
   description: string;
   frequency?: RecordFrequency;
   recurring_months?: number | null;
+  include_in_monthly_calc?: boolean;
   change_reason?: string;
   transaction_date: string;
   counterparty_username?: string;

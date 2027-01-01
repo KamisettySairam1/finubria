@@ -126,6 +126,8 @@ class FinanceTransactionSerializer(serializers.ModelSerializer):
             "frequency",
             "recurring_months",
             "recurring_end_date",
+            "include_in_monthly_calc",
+            "skipped_months",
             "recurring_progress",
             "change_reason",
             "transaction_date",

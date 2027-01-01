@@ -28,6 +28,8 @@ class LoanSerializer(serializers.ModelSerializer):
             "rate_spread",
             "frequency",
             "has_monthly_repayment",
+            "include_in_monthly_calc",
+            "skipped_months",
             "tenure_months",
             "start_date",
             "monthly_emi",

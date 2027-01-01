@@ -25,6 +25,7 @@ import {
   type InterestRateType,
   type LoanCategory,
 } from "../features/loans/loanCatalog";
+import { apiRequest } from "../shared/api";
 import { formatMoney } from "../shared/formatters";
 import { createLoan, deleteLoan, listLoans, updateLoan } from "../features/loans/api";
 import {
@@ -141,6 +142,7 @@ export function LoansPage() {
       rate_spread: loan.rate_spread ?? "",
       frequency: loan.frequency ?? "monthly",
       has_monthly_repayment: loan.has_monthly_repayment ?? true,
+      include_in_monthly_calc: loan.include_in_monthly_calc !== false,
       tenure_months: loan.tenure_months ?? null,
       start_date: loan.start_date ?? "",
       monthly_emi: loan.monthly_emi ?? "",
@@ -196,6 +198,7 @@ export function LoansPage() {
           : null,
       frequency: form.frequency ?? "monthly",
       has_monthly_repayment: hasInstallments,
+      include_in_monthly_calc: form.include_in_monthly_calc !== false,
       tenure_months: hasInstallments && form.tenure_months ? Number(form.tenure_months) : null,
       start_date: (form.start_date ?? "").trim() || null,
       monthly_emi: (form.monthly_emi ?? "").toString().trim() || null,
@@ -305,8 +308,17 @@ export function LoansPage() {
   const totalLent = activeCurrent
     .filter((l) => l.direction === "lent")
     .reduce((sum, l) => sum + Number(l.outstanding), 0);
+  const currentNow = new Date();
+  const currentYm = `${currentNow.getFullYear()}-${String(currentNow.getMonth() + 1).padStart(2, "0")}`;
   const totalMonthlyEmi = activeCurrent
-    .filter((l) => l.direction === "borrowed" && l.has_monthly_repayment && l.loan_summary?.estimated_emi)
+    .filter(
+      (l) =>
+        l.direction === "borrowed" &&
+        l.has_monthly_repayment &&
+        l.include_in_monthly_calc !== false &&
+        !(l.skipped_months ?? []).includes(currentYm) &&
+        l.loan_summary?.estimated_emi,
+    )
     .reduce((sum, l) => sum + Number(l.loan_summary?.estimated_emi ?? 0), 0);
   const dailyEmiBurden = totalMonthlyEmi / 30;
   const lentMonthlyInterest = activeCurrent
@@ -612,6 +624,25 @@ export function LoansPage() {
               required
             />
 
+            <label className="loan-checkbox-row" style={{ gridColumn: "1 / -1" }}>
+              <input
+                type="checkbox"
+                checked={form.include_in_monthly_calc !== false}
+                onChange={(e) =>
+                  setForm((current) => ({
+                    ...current,
+                    include_in_monthly_calc: e.target.checked,
+                  }))
+                }
+              />
+              <span>
+                Include this loan's EMI in monthly calculation
+                <small style={{ display: "block", opacity: 0.72, fontWeight: 400 }}>
+                  Uncheck for flexible loans (like a Gold Loan) where you may or may not pay every month.
+                </small>
+              </span>
+            </label>
+
             {form.frequency === "one_time" && (
               <label className="loan-checkbox-row" style={{ gridColumn: "1 / -1" }}>
                 <input
@@ -803,6 +834,49 @@ export function LoansPage() {
                   });
                 }
                 if (canToggle) {
+                  const loanSkipped = loan.skipped_months ?? [];
+                  const loanIncludedThisMonth =
+                    loan.include_in_monthly_calc !== false && !loanSkipped.includes(currentYm);
+                  menuItems.push({
+                    key: "toggle-month",
+                    label: loanIncludedThisMonth ? `Skip ${currentYm} EMI` : `Include ${currentYm} EMI`,
+                    icon: loanIncludedThisMonth ? "pause" : "check",
+                    tone: loanIncludedThisMonth ? "default" : "success",
+                    disabled: isBusy,
+                    onClick: async () => {
+                      setUpdatingId(loan.id);
+                      try {
+                        const res = await apiRequest<{
+                          include_in_monthly_calc: boolean;
+                          skipped_months: string[];
+                          detail: string;
+                        }>(`/loans/${loan.id}/toggle-month/`, {
+                          method: "POST",
+                          csrfToken,
+                          body: { year_month: currentYm, included: !loanIncludedThisMonth },
+                        });
+                        setLoans((curr) =>
+                          curr.map((item) =>
+                            item.id === loan.id
+                              ? {
+                                  ...item,
+                                  include_in_monthly_calc: res.include_in_monthly_calc,
+                                  skipped_months: res.skipped_months,
+                                }
+                              : item,
+                          ),
+                        );
+                        showAlert(res.detail);
+                      } catch (err) {
+                        showAlert(
+                          err instanceof Error ? err.message : "Could not update monthly EMI inclusion.",
+                          "error",
+                        );
+                      } finally {
+                        setUpdatingId(null);
+                      }
+                    },
+                  });
                   menuItems.push({
                     key: "toggle",
                     label: loan.is_active ? "Disable" : "Enable",

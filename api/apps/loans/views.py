@@ -1,7 +1,11 @@
+import re
+
 from django.db import transaction
-from rest_framework import permissions, viewsets
+from django.shortcuts import get_object_or_404
+from rest_framework import permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.core.audit import audit_snapshot
 from apps.core.lifecycle import versioned_queryset
@@ -94,6 +98,42 @@ class LoanViewSet(viewsets.ModelViewSet):
                 "disclaimer": (
                     "Indicative estimate based on reducing-balance math. "
                     "Verify exact EMI and floating reset dates on your bank statement."
+                ),
+            }
+        )
+
+
+class LoanToggleMonthView(APIView):
+    """Instantly marks a flexible loan (e.g. Gold Loan) as paid/included or skipped for a YYYY-MM month."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, loan_id):
+        loan = get_object_or_404(Loan, id=loan_id, user=request.user, is_deleted=False)
+        ym = (request.data.get("year_month") or "").strip()
+        if not re.match(r"^\d{4}-(0[1-9]|1[0-2])$", ym):
+            return Response({"detail": "year_month must be in YYYY-MM format."}, status=status.HTTP_400_BAD_REQUEST)
+        included = bool(request.data.get("included", True))
+        skipped = list(loan.skipped_months or [])
+        if included:
+            skipped = [m for m in skipped if m != ym]
+            loan.include_in_monthly_calc = True
+        else:
+            if ym not in skipped:
+                skipped.append(ym)
+        loan.skipped_months = sorted(set(skipped))[-60:]
+        loan.save(update_fields=["include_in_monthly_calc", "skipped_months"])
+        return Response(
+            {
+                "id": str(loan.id),
+                "year_month": ym,
+                "included": included,
+                "include_in_monthly_calc": loan.include_in_monthly_calc,
+                "skipped_months": loan.skipped_months,
+                "detail": (
+                    f"Loan payment marked included for {ym}."
+                    if included
+                    else f"Loan payment skipped for {ym} (not counted in this month)."
                 ),
             }
         )

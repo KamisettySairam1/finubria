@@ -111,8 +111,12 @@ export function DashboardPage() {
   const meta = getMeta("overview");
   const hourNow = new Date().getHours();
   const greetingPrefix =
-    hourNow < 12 ? "Good morning" : hourNow < 17 ? "Good afternoon" : "Good evening";
-  const firstName = (user?.display_name || "there").split(/\s+/)[0];
+    hourNow < 12
+      ? t("greeting.morning", "Good morning")
+      : hourNow < 17
+        ? t("greeting.afternoon", "Good afternoon")
+        : t("greeting.evening", "Good evening");
+  const firstName = (user?.display_name || t("greeting.there", "there")).split(/\s+/)[0];
 
   const nowLocal = new Date();
   const currentYearLocal = nowLocal.getFullYear();
@@ -258,7 +262,20 @@ export function DashboardPage() {
     }
   }
 
-  const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const monthNames = [
+    t("month.1", "Jan"),
+    t("month.2", "Feb"),
+    t("month.3", "Mar"),
+    t("month.4", "Apr"),
+    t("month.5", "May"),
+    t("month.6", "Jun"),
+    t("month.7", "Jul"),
+    t("month.8", "Aug"),
+    t("month.9", "Sep"),
+    t("month.10", "Oct"),
+    t("month.11", "Nov"),
+    t("month.12", "Dec"),
+  ];
   const fallbackLabel =
     period === "year"
       ? selectedYear === currentYearLocal
@@ -266,13 +283,13 @@ export function DashboardPage() {
         : `${selectedYear}`
       : `${monthNames[selectedMonth - 1]} ${selectedYear}`;
   const isYear = period === "year";
-  const periodLabel =
-    summary &&
-    summary.period === period &&
-    (summary.selected_year === undefined || summary.selected_year === selectedYear) &&
-    (isYear || summary.selected_month === undefined || summary.selected_month === selectedMonth)
+  const periodLabel = isYear
+    ? summary &&
+      summary.period === "year" &&
+      (summary.selected_year === undefined || summary.selected_year === selectedYear)
       ? summary.period_label || fallbackLabel
-      : fallbackLabel;
+      : fallbackLabel
+    : fallbackLabel;
   const periodMonths = summary?.period_months ?? (isYear ? (selectedYear === currentYearLocal ? nowLocal.getMonth() + 1 : 12) : 1);
 
   const baseMonthlyNum = Number(summary?.base_monthly_income ?? summary?.monthly_take_home_income ?? 0);
@@ -325,7 +342,7 @@ export function DashboardPage() {
       <section className="ov-greeting-strip" aria-label="Welcome">
         <div className="ov-greeting-copy">
           <strong>{greetingPrefix}, {firstName}</strong>
-          <span>{periodLabel} · Calm snapshot of your income, spend &amp; everyday tools.</span>
+          <span>{periodLabel} · {t("greeting.subtitle", "Calm snapshot of your income, spend & everyday tools.")}</span>
         </div>
       </section>
 
@@ -415,7 +432,11 @@ export function DashboardPage() {
         {(isInitialLoading || refreshing) && !error && (
           <div className="ov-sync-pill" role="status" aria-live="polite">
             <span className="ov-sync-dot" aria-hidden="true" />
-            <span>{isInitialLoading ? "Syncing your latest numbers…" : "Updating period…"}</span>
+            <span>
+              {isInitialLoading
+                ? t("overview.syncing", "Syncing your latest numbers…")
+                : t("overview.updatingPeriod", "Updating period…")}
+            </span>
           </div>
         )}
 
@@ -432,8 +453,8 @@ export function DashboardPage() {
               <section className="panel ov-onboarding-card" aria-label="Getting started">
                 <div className="ov-onboarding-head">
                   <div>
-                    <strong>Quick start — set up your workspace in 60 seconds</strong>
-                    <p>Complete these 3 steps so your charts, cash flow &amp; AI insights come alive.</p>
+                    <strong>{t("overview.quickStartTitle", "Quick start — set up your workspace in 60 seconds")}</strong>
+                    <p>{t("overview.quickStartDesc", "Complete these 3 steps so your charts, cash flow & AI insights come alive.")}</p>
                   </div>
                   <button
                     className="icon-close-button"
@@ -448,22 +469,22 @@ export function DashboardPage() {
                   <Link className={`ov-onboarding-step${baseMonthlyNum > 0 ? " is-done" : ""}`} to="/settings">
                     <span aria-hidden="true">{baseMonthlyNum > 0 ? "✓" : "1"}</span>
                     <div>
-                      <strong>Set monthly pay</strong>
-                      <small>Carries forward every month automatically</small>
+                      <strong>{t("overview.stepPay", "Set monthly pay")}</strong>
+                      <small>{t("overview.stepPayDesc", "Carries forward every month automatically")}</small>
                     </div>
                   </Link>
                   <Link className={`ov-onboarding-step${balanceNum > 0 || assetsNum > 0 ? " is-done" : ""}`} to="/finance">
                     <span aria-hidden="true">{balanceNum > 0 || assetsNum > 0 ? "✓" : "2"}</span>
                     <div>
-                      <strong>Add bank balance or asset</strong>
-                      <small>Calculates your real net worth</small>
+                      <strong>{t("overview.stepAsset", "Add bank balance or asset")}</strong>
+                      <small>{t("overview.stepAssetDesc", "Calculates your real net worth")}</small>
                     </div>
                   </Link>
                   <Link className={`ov-onboarding-step${transactions.length > 0 || borrowedNum > 0 || lentNum > 0 ? " is-done" : ""}`} to="/loans">
                     <span aria-hidden="true">{transactions.length > 0 || borrowedNum > 0 || lentNum > 0 ? "✓" : "3"}</span>
                     <div>
-                      <strong>Record a loan or transaction</strong>
-                      <small>Track EMIs, bills &amp; savings rate</small>
+                      <strong>{t("overview.stepLoan", "Record a loan or transaction")}</strong>
+                      <small>{t("overview.stepLoanDesc", "Track EMIs, bills & savings rate")}</small>
                     </div>
                   </Link>
                 </div>
@@ -477,12 +498,12 @@ export function DashboardPage() {
                 value={formatMoney(String(basePeriodNum))}
                 note={
                   isInitialLoading
-                    ? "Loading your salary baseline…"
+                    ? t("overview.loadingBaseline", "Loading your salary baseline…")
                     : baseMonthlyNum > 0
                       ? isYear
                         ? `${formatMoney(String(baseMonthlyNum))}/mo × ${periodMonths} mo`
                         : t("overview.recurringProfile", "Recurring from your profile pay")
-                      : "Not set yet in Profile"
+                      : t("overview.notSetYet", "Not set yet in Profile")
                 }
                 tone={isInitialLoading ? "" : baseMonthlyNum > 0 ? "positive" : ""}
                 health={
@@ -490,20 +511,20 @@ export function DashboardPage() {
                     ? undefined
                     : baseMonthlyNum > 0
                       ? { tone: "safe", label: t("overview.active", "Active") }
-                      : { tone: "warning", label: "Set pay" }
+                      : { tone: "warning", label: t("overview.setPay", "Set pay") }
                 }
                 action={{ label: t("overview.updatePay", "Update pay →"), to: "/settings" }}
               />
               <KpiCard
-                label={isYear ? "Extra sources (YTD)" : t("overview.extraIncomeSources", "Extra income sources")}
+                label={isYear ? t("overview.extraSourcesYtd", "Extra sources (YTD)") : t("overview.extraIncomeSources", "Extra income sources")}
                 value={formatMoney(String(additionalIncomeNum))}
                 note={
                   isInitialLoading
-                    ? "Checking extra income…"
+                    ? t("overview.checkingExtra", "Checking extra income…")
                     : additionalIncomeNum > 0
                       ? isYear
-                        ? "Bonuses, freelance & one-time inflows this year"
-                        : "Bonuses, freelance & side income this month"
+                        ? t("overview.extraYearNote", "Bonuses, freelance & one-time inflows this year")
+                        : t("overview.extraMonthNote", "Bonuses, freelance & side income this month")
                       : t("overview.noExtraIncome", "No extra income recorded this period")
                 }
                 tone={isInitialLoading ? "" : additionalIncomeNum > 0 ? "positive" : ""}
@@ -511,20 +532,22 @@ export function DashboardPage() {
                   isInitialLoading
                     ? undefined
                     : additionalIncomeNum > 0
-                      ? { tone: "safe", label: "Bonus" }
+                      ? { tone: "safe", label: t("overview.bonus", "Bonus") }
                       : { tone: "neutral", label: t("overview.optional", "Optional") }
                 }
                 action={{ label: t("overview.addExtra", "+ Add extra"), onClick: () => setExtraIncomeOpen(true) }}
               />
               <KpiCard
-                label={isYear ? "Total spent (YTD)" : t("overview.expensesRecorded", "Expenses recorded")}
+                label={isYear ? t("overview.totalSpentYtd", "Total spent (YTD)") : t("overview.expensesRecorded", "Expenses recorded")}
                 value={formatMoney(String(expensesNum))}
                 note={
                   isInitialLoading
-                    ? "Calculating recorded spend…"
+                    ? t("overview.calculatingSpend", "Calculating recorded spend…")
                     : totalIncomeNum > 0
-                      ? `${Math.round((expensesNum / totalIncomeNum) * 100)}% of total ${isYear ? "yearly" : "monthly"} income`
-                      : `Recorded expenses this ${isYear ? "year" : "month"}`
+                      ? t("overview.pctOfIncome", "{pct}% of total income", {
+                          pct: Math.round((expensesNum / totalIncomeNum) * 100),
+                        })
+                      : t("overview.recordedMonthlySub", `Recorded expenses this ${isYear ? "year" : "month"}`)
                 }
                 tone={isInitialLoading ? "" : "negative"}
                 health={isInitialLoading ? undefined : spendHealth}
@@ -535,8 +558,10 @@ export function DashboardPage() {
                 value={formatMoney(String(leftOverNum))}
                 note={
                   isInitialLoading
-                    ? "Calculating savings rate…"
-                    : `Savings rate: ${savingsRateNum.toFixed(1)}% (target 20%+)`
+                    ? t("overview.calculatingRate", "Calculating savings rate…")
+                    : t("overview.savingsRateNote", "Savings rate: {pct}% (target 20%+)", {
+                        pct: savingsRateNum.toFixed(1),
+                      })
                 }
                 health={
                   isInitialLoading
@@ -556,8 +581,8 @@ export function DashboardPage() {
           <section className="ov-explore-band" aria-label="Explore Finubria tools">
             <div className="ov-explore-head">
               <div>
-                <h2>Explore your money tools</h2>
-                <p>Everyday shortcuts, all in one calm place</p>
+                <h2>{t("overview.exploreTitle", "Explore your money tools")}</h2>
+                <p>{t("overview.exploreSub", "Everyday shortcuts, all in one calm place")}</p>
               </div>
             </div>
             <div className="ov-explore-grid">
@@ -567,8 +592,8 @@ export function DashboardPage() {
                   <span className="ov-explore-arrow" aria-hidden="true">›</span>
                 </div>
                 <div className="ov-explore-copy">
-                  <strong>Split</strong>
-                  <small>Shared bills</small>
+                  <strong>{t("overview.toolSplit", "Split")}</strong>
+                  <small>{t("overview.toolSplitDesc", "Shared bills")}</small>
                 </div>
               </Link>
               <Link className="ov-explore-card" to="/agreements">
@@ -577,8 +602,8 @@ export function DashboardPage() {
                   <span className="ov-explore-arrow" aria-hidden="true">›</span>
                 </div>
                 <div className="ov-explore-copy">
-                  <strong>Agreements</strong>
-                  <small>Mutual sign-off</small>
+                  <strong>{t("overview.toolAgreements", "Agreements")}</strong>
+                  <small>{t("overview.toolAgreementsDesc", "Mutual sign-off")}</small>
                 </div>
               </Link>
               <Link className="ov-explore-card" to="/notes">
@@ -588,7 +613,7 @@ export function DashboardPage() {
                 </div>
                 <div className="ov-explore-copy">
                   <strong>{t("notes.title", "Notes")}</strong>
-                  <small>Unlimited text</small>
+                  <small>{t("overview.toolNotesDesc", "Unlimited text")}</small>
                 </div>
               </Link>
               <button
@@ -601,8 +626,8 @@ export function DashboardPage() {
                   <span className="ov-explore-arrow" aria-hidden="true">›</span>
                 </div>
                 <div className="ov-explore-copy">
-                  <strong>EMI &amp; Return</strong>
-                  <small>Pay or earn</small>
+                  <strong>{t("overview.toolEmi", "EMI & Return")}</strong>
+                  <small>{t("overview.toolEmiDesc", "Pay or earn")}</small>
                 </div>
               </button>
               <button
@@ -615,8 +640,8 @@ export function DashboardPage() {
                   <span className="ov-explore-arrow" aria-hidden="true">›</span>
                 </div>
                 <div className="ov-explore-copy">
-                  <strong>Bulk Import</strong>
-                  <small>PDF, Excel, CSV</small>
+                  <strong>{t("overview.toolBulk", "Bulk Import")}</strong>
+                  <small>{t("overview.toolBulkDesc", "PDF, Excel, CSV")}</small>
                 </div>
               </button>
               <Link className="ov-explore-card" to="/reminders">
@@ -626,7 +651,7 @@ export function DashboardPage() {
                 </div>
                 <div className="ov-explore-copy">
                   <strong>{t("nav.item.reminders", "Reminders")}</strong>
-                  <small>Dues &amp; alerts</small>
+                  <small>{t("overview.toolRemindersDesc", "Dues & alerts")}</small>
                 </div>
               </Link>
               <Link className="ov-explore-card" to="/loans">
@@ -636,7 +661,7 @@ export function DashboardPage() {
                 </div>
                 <div className="ov-explore-copy">
                   <strong>{t("nav.item.loans", "Loans")}</strong>
-                  <small>EMIs &amp; lent</small>
+                  <small>{t("overview.toolLoansDesc", "EMIs & lent")}</small>
                 </div>
               </Link>
               <Link className="ov-explore-card" to="/blogs">
@@ -645,8 +670,8 @@ export function DashboardPage() {
                   <span className="ov-explore-arrow" aria-hidden="true">›</span>
                 </div>
                 <div className="ov-explore-copy">
-                  <strong>Pulse Blogs</strong>
-                  <small>Tax, GST, RBI</small>
+                  <strong>{t("overview.toolBlogs", "Pulse Blogs")}</strong>
+                  <small>{t("overview.toolBlogsDesc", "Tax, GST, RBI")}</small>
                 </div>
               </Link>
             </div>
@@ -670,8 +695,8 @@ export function DashboardPage() {
               title={t("overview.whereSpendingWent", "Where spending went")}
               description={
                 isYear
-                  ? `Recorded expenses by category for ${periodLabel}.`
-                  : "Recorded expenses by category this month."
+                  ? t("overview.recordedYearlySub", "Recorded expenses by category for {period}.", { period: periodLabel })
+                  : t("overview.recordedMonthlySub", "Recorded expenses by category this month.")
               }
               items={(summary?.category_breakdown ?? []).map((item) => ({
                 label: item.category,
@@ -714,37 +739,37 @@ export function DashboardPage() {
             <div className="ov-nw-columns">
               <div className="ov-nw-col is-owned">
                 <div className="ov-nw-col-head">
-                  <strong>What you own</strong>
+                  <strong>{t("overview.whatYouOwn", "What you own")}</strong>
                   <span className="amount-safe">{formatMoney(String(totalOwnedNum))}</span>
                 </div>
                 <div className="ov-nw-row">
-                  <span>Bank &amp; cash accounts</span>
+                  <span>{t("overview.bankCash", "Bank & cash accounts")}</span>
                   <strong>{summary ? formatMoney(summary.balance) : zeroMoney}</strong>
                 </div>
                 <div className="ov-nw-row">
-                  <span>Assets &amp; investments</span>
+                  <span>{t("overview.assetsInvestments", "Assets & investments")}</span>
                   <strong>{summary ? formatMoney(summary.assets) : zeroMoney}</strong>
                 </div>
                 <div className="ov-nw-row">
-                  <span>Loans owed to you (Lent)</span>
+                  <span>{t("overview.loansLent", "Loans owed to you (Lent)")}</span>
                   <strong>{summary ? formatMoney(summary.lent) : zeroMoney}</strong>
                 </div>
                 <Link className="text-link ov-nw-link" to="/finance">
-                  Manage accounts &amp; assets →
+                  {t("overview.manageAssets", "Manage accounts & assets →")}
                 </Link>
               </div>
 
               <div className="ov-nw-col is-owed">
                 <div className="ov-nw-col-head">
-                  <strong>What you owe</strong>
+                  <strong>{t("overview.whatYouOwe", "What you owe")}</strong>
                   <span className="amount-danger">{formatMoney(String(totalOwedNum))}</span>
                 </div>
                 <div className="ov-nw-row">
-                  <span>Loans you owe (Borrowed)</span>
+                  <span>{t("overview.loansBorrowed", "Loans you owe (Borrowed)")}</span>
                   <strong>{summary ? formatMoney(summary.borrowed) : zeroMoney}</strong>
                 </div>
                 <div className="ov-nw-row">
-                  <span>Other liabilities</span>
+                  <span>{t("overview.otherLiabilities", "Other liabilities")}</span>
                   <strong>{summary ? formatMoney(summary.liabilities) : zeroMoney}</strong>
                 </div>
                 <div className="ov-nw-row ov-nw-note-row">

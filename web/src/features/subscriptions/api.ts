@@ -60,14 +60,47 @@ export function switchPlan(planSlug: string, csrfToken: string) {
   );
 }
 
-export function startCheckout(planSlug: string, csrfToken: string) {
+export type CouponQuote = {
+  valid: boolean;
+  code: string;
+  title: string;
+  description?: string;
+  coupon_type: "single_user" | "campaign" | string;
+  discount_type: "percent" | "flat" | string;
+  discount_value: number;
+  original_amount_inr: number;
+  discount_amount_inr: number;
+  final_amount_inr: number;
+  is_free_after_discount: boolean;
+  valid_until: string | null;
+  message: string;
+};
+
+export function validateCoupon(code: string, planSlug: string, csrfToken: string) {
+  return apiRequest<CouponQuote>("/subscriptions/coupons/validate/", {
+    method: "POST",
+    body: { code: code.trim().toUpperCase(), plan_slug: planSlug },
+    csrfToken,
+  });
+}
+
+export function startCheckout(planSlug: string, csrfToken: string, couponCode?: string) {
   return apiRequest<{
     gateway_enabled: boolean;
+    redeemed_free?: boolean;
     order_id?: string;
+    coupon_code?: string;
+    original_amount_inr?: number;
+    discount_amount_inr?: number;
+    amount_inr?: number;
+    plan?: SubscriptionPlanItem;
     detail?: string;
   }>("/subscriptions/checkout/", {
     method: "POST",
-    body: { plan_slug: planSlug },
+    body: {
+      plan_slug: planSlug,
+      ...(couponCode ? { coupon_code: couponCode.trim().toUpperCase() } : {}),
+    },
     csrfToken,
   });
 }

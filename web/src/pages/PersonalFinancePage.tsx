@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { ComboField, FormField, MoneyField, SelectField } from "../components/ui/FormField";
 import { FinanceRecordManager } from "../features/personal-finance/components/FinanceRecordManager";
+import { BudgetTracker } from "../features/personal-finance/BudgetTracker";
 import * as financeApi from "../features/personal-finance/api";
 import {
   assetColumns,
@@ -69,6 +70,7 @@ export function PersonalFinancePage() {
   const { getMeta } = useFeatureConfig();
   const meta = getMeta("finance");
   const [activeSection, setActiveSection] = useState<FinanceSectionId>("assets");
+  const [budgetRefresh, setBudgetRefresh] = useState(0);
   const emptyState = financeEmptyStates[activeSection];
   const section = financeSections.find((item) => item.id === activeSection) ?? financeSections[0];
 
@@ -251,56 +253,60 @@ export function PersonalFinancePage() {
         )}
 
         {activeSection === "budgets" && (
-          <FinanceRecordManager<MonthlyBudget, MonthlyBudgetInput>
-            title="Budgets"
-            recordLabel="monthly budget"
-            description={section.description}
-            emptyTitle={emptyState.title}
-            emptyDescription={emptyState.description}
-            columns={budgetColumns}
-            initialForm={initialBudget}
-            listRecords={financeApi.listBudgets}
-            createRecord={financeApi.createBudget}
-            updateRecord={financeApi.updateBudget}
-            deleteRecord={financeApi.deleteBudget}
-            getFormValue={(record) => ({
-              month: record.month.slice(0, 7),
-              category: record.category,
-              limit_amount: record.limit_amount,
-            })}
-            getRecordName={(record) => `${record.category} ${record.month.slice(0, 7)}`}
-            renderFields={(form, setForm) => (
-              <>
-                <FormField
-                  id="budget-month"
-                  label={financeFormMetadata.budgetMonthLabel}
-                  type="month"
-                  value={form.month}
-                  onChange={(event) => setForm((current) => ({ ...current, month: event.target.value }))}
-                  required
-                />
-                <ComboField
-                  id="budget-category"
-                  label={`${financeFormMetadata.budgetCategoryLabel} (pick or type custom)`}
-                  tooltip={financeFormMetadata.budgetCategoryTooltip}
-                  suggestions={transactionCategoryOptions}
-                  value={form.category}
-                  maxLength={64}
-                  placeholder="e.g. food, travel, subscriptions…"
-                  onChange={(category) => setForm((current) => ({ ...current, category }))}
-                  required
-                />
-                <MoneyField
-                  id="budget-limit"
-                  label={financeFormMetadata.budgetLimitLabel}
-                  placeholder={financeFormMetadata.amountPlaceholder}
-                  value={form.limit_amount}
-                  onValueChange={(limit_amount) => setForm((current) => ({ ...current, limit_amount }))}
-                  required
-                />
-              </>
-            )}
-          />
+          <>
+            <BudgetTracker refreshSignal={budgetRefresh} />
+            <FinanceRecordManager<MonthlyBudget, MonthlyBudgetInput>
+              title="Budgets"
+              recordLabel="monthly budget"
+              description={section.description}
+              emptyTitle={emptyState.title}
+              emptyDescription={emptyState.description}
+              columns={budgetColumns}
+              initialForm={initialBudget}
+              listRecords={financeApi.listBudgets}
+              createRecord={financeApi.createBudget}
+              updateRecord={financeApi.updateBudget}
+              deleteRecord={financeApi.deleteBudget}
+              onRecordsChanged={() => setBudgetRefresh((n) => n + 1)}
+              getFormValue={(record) => ({
+                month: record.month.slice(0, 7),
+                category: record.category,
+                limit_amount: record.limit_amount,
+              })}
+              getRecordName={(record) => `${record.category} ${record.month.slice(0, 7)}`}
+              renderFields={(form, setForm) => (
+                <>
+                  <FormField
+                    id="budget-month"
+                    label={financeFormMetadata.budgetMonthLabel}
+                    type="month"
+                    value={form.month}
+                    onChange={(event) => setForm((current) => ({ ...current, month: event.target.value }))}
+                    required
+                  />
+                  <ComboField
+                    id="budget-category"
+                    label={`${financeFormMetadata.budgetCategoryLabel} (pick or type custom)`}
+                    tooltip={financeFormMetadata.budgetCategoryTooltip}
+                    suggestions={transactionCategoryOptions}
+                    value={form.category}
+                    maxLength={64}
+                    placeholder="e.g. food, travel, subscriptions…"
+                    onChange={(category) => setForm((current) => ({ ...current, category }))}
+                    required
+                  />
+                  <MoneyField
+                    id="budget-limit"
+                    label={financeFormMetadata.budgetLimitLabel}
+                    placeholder={financeFormMetadata.amountPlaceholder}
+                    value={form.limit_amount}
+                    onValueChange={(limit_amount) => setForm((current) => ({ ...current, limit_amount }))}
+                    required
+                  />
+                </>
+              )}
+            />
+          </>
         )}
 
         {activeSection === "goals" && (

@@ -2,13 +2,20 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSession } from "../../app/SessionContext";
 import { useSubscription } from "../../app/SubscriptionContext";
+import { useI18n } from "../../i18n/I18nContext";
 import { useCustomAlert } from "../../components/ui/CustomAlertService";
 import { useModalScrollLock } from "../../components/ui/useModalScrollLock";
 import {
   startCheckout,
   switchPlan,
+  validateCoupon,
+  type CouponQuote,
   type SubscriptionPlanItem,
 } from "./api";
+
+function formatInrShort(val: number): string {
+  return Number.isInteger(val) ? `₹${val}` : `₹${val.toFixed(2)}`;
+}
 
 type Props = {
   open: boolean;
@@ -27,7 +34,12 @@ export function SubscriptionsModal({ open, onClose }: Props) {
     setCurrentSlugLocal,
   } = useSubscription();
   const { showAlert } = useCustomAlert();
+  const { t } = useI18n();
   const [busySlug, setBusySlug] = useState<string | null>(null);
+  const [couponInput, setCouponInput] = useState("");
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponQuote | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
 
   useModalScrollLock(open, onClose);
 
@@ -38,13 +50,55 @@ export function SubscriptionsModal({ open, onClose }: Props) {
     }
   }, [open, plans.length, loading, refreshPlans]);
 
+  const paidPlan = plans.find((p) => p.price_inr > 0) ?? plans.find((p) => p.slug === "pro");
+
+  async function handleApplyCoupon(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = couponInput.trim().toUpperCase();
+    if (!cleaned) {
+      setCouponError("Enter a coupon or gift card code.");
+      return;
+    }
+    const targetSlug = paidPlan?.slug || "pro";
+    setCouponBusy(true);
+    setCouponError(null);
+    try {
+      const quote = await validateCoupon(cleaned, targetSlug, csrfToken);
+      setAppliedCoupon(quote);
+      setCouponInput(quote.code);
+      showAlert(quote.message, "success");
+    } catch (err: unknown) {
+      setAppliedCoupon(null);
+      setCouponError(
+        err instanceof Error ? err.message : "This coupon code is not applicable.",
+      );
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
+  function handleClearCoupon() {
+    setAppliedCoupon(null);
+    setCouponInput("");
+    setCouponError(null);
+  }
+
   async function handleSelectPlan(plan: SubscriptionPlanItem) {
     if (plan.slug === currentSlug) return;
     setBusySlug(plan.slug);
     try {
       if (plan.price_inr > 0) {
-        await startCheckout(plan.slug, csrfToken);
-        showAlert(`Checkout started for ${plan.name}.`, "success");
+        const res = await startCheckout(plan.slug, csrfToken, appliedCoupon?.code);
+        if (res.redeemed_free && res.plan) {
+          setCurrentSlugLocal(res.plan.slug);
+          setAppliedCoupon(null);
+          setCouponInput("");
+          setCouponError(null);
+          showAlert(res.detail || `Gift card redeemed! ${plan.name} is now active.`, "success");
+          window.dispatchEvent(new CustomEvent("app:sync-tick"));
+        } else {
+          showAlert(res.detail || `Checkout started for ${plan.name}.`, "success");
+        }
       } else {
         const res = await switchPlan(plan.slug, csrfToken);
         setCurrentSlugLocal(res.plan.slug);
@@ -75,8 +129,8 @@ export function SubscriptionsModal({ open, onClose }: Props) {
       <div className="ds-modal ds-platform-modal sub-modal" onClick={(e) => e.stopPropagation()}>
         <div className="ds-platform-header">
           <div>
-            <span className="ds-platform-eyebrow">💎 PLANS &amp; SUBSCRIPTION</span>
-            <h2 id="sub-modal-title">Choose the plan that fits your money</h2>
+            <span className="ds-platform-eyebrow">💎 {t("sub.eyebrow", "PLANS & SUBSCRIPTION")}</span>
+            <h2 id="sub-modal-title">{t("sub.title", "Choose the plan that fits your money")}</h2>
             <p>
               Core tracking stays free forever. Enjoy <strong>Plus FREE during Beta</strong> — upgrade
               to <strong>Pro</strong> for full briefings &amp; unlimited quotas.
@@ -98,6 +152,63 @@ export function SubscriptionsModal({ open, onClose }: Props) {
             </span>
           </div>
 
+          {paidPlan && (
+            <form className="sub-coupon-box" onSubmit={(e) => void handleApplyCoupon(e)}>
+              <div className="sub-coupon-head">
+                <strong>🎁 {t("sub.couponTitle", "Have a gift card or coupon code?")}</strong>
+                <span>{t("sub.couponSub", "Apply before upgrading to {plan}", { plan: paidPlan.name })}</span>
+              </div>
+              <div className="sub-coupon-row">
+                <input
+                  type="text"
+                  className="sub-coupon-input"
+                  placeholder={t("sub.couponPlaceholder", "Enter voucher or coupon code")}
+                  aria-label="Gift card or coupon code"
+                  value={couponInput}
+                  maxLength={64}
+                  disabled={couponBusy}
+                  onChange={(e) => {
+                    setCouponInput(e.target.value.toUpperCase());
+                    if (couponError) setCouponError(null);
+                    if (appliedCoupon) setAppliedCoupon(null);
+                  }}
+                />
+                {appliedCoupon ? (
+                  <button
+                    type="button"
+                    className="secondary-button sub-coupon-btn"
+                    onClick={handleClearCoupon}
+                  >
+                    {t("sub.couponRemove", "Remove")}
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    className="primary-button sub-coupon-btn"
+                    disabled={couponBusy || !couponInput.trim()}
+                  >
+                    {couponBusy ? t("sub.couponChecking", "Checking…") : t("sub.couponApply", "Apply")}
+                  </button>
+                )}
+              </div>
+              {couponError && (
+                <p className="sub-coupon-msg is-error" role="alert">
+                  {couponError}
+                </p>
+              )}
+              {appliedCoupon && (
+                <div className="sub-coupon-msg is-ok" role="status">
+                  <span>
+                    ✓ <strong>{appliedCoupon.code}</strong> applied —{" "}
+                    {appliedCoupon.is_free_after_discount
+                      ? "100% off! Payable amount is ₹0."
+                      : `you save ${formatInrShort(appliedCoupon.discount_amount_inr)} (payable: ${formatInrShort(appliedCoupon.final_amount_inr)}).`}
+                  </span>
+                </div>
+              )}
+            </form>
+          )}
+
           {loading && plans.length === 0 && <div className="ds-platform-state">Loading plans…</div>}
           {error && plans.length === 0 && <div className="inline-alert" role="alert">{error}</div>}
 
@@ -118,21 +229,39 @@ export function SubscriptionsModal({ open, onClose }: Props) {
                       <div className="sub-card-title-row">
                         <h3>{plan.name}</h3>
                         {isCurrent ? (
-                          <span className="sub-badge is-current">Current Plan</span>
+                          <span className="sub-badge is-current">{t("sub.currentPlan", "Current Plan")}</span>
                         ) : cleanBadge ? (
                           <span className={`sub-badge${isPopular ? " is-popular" : isPro ? " is-pro" : ""}`}>
-                            {cleanBadge}
+                            {cleanBadge === "Best Value" ? t("sub.bestValue", "Best Value") : cleanBadge}
                           </span>
                         ) : null}
                       </div>
                       <p className="sub-tagline">{plan.tagline}</p>
 
                       <div className="sub-price-row">
-                        <span className="sub-price">
-                          ₹{Math.round(plan.price_inr)}
-                        </span>
+                        {isPro && appliedCoupon ? (
+                          <>
+                            <span className="sub-price-strike">
+                              ₹{Math.round(plan.price_inr)}
+                            </span>
+                            <span className="sub-price is-discounted">
+                              {formatInrShort(appliedCoupon.final_amount_inr)}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="sub-price">
+                            ₹{Math.round(plan.price_inr)}
+                          </span>
+                        )}
                         <span className="sub-period">/ {plan.billing_period}</span>
                       </div>
+                      {isPro && appliedCoupon && (
+                        <span className="sub-coupon-savings-tag">
+                          {appliedCoupon.is_free_after_discount
+                            ? `Free with gift card ${appliedCoupon.code}`
+                            : `Save ${formatInrShort(appliedCoupon.discount_amount_inr)} with ${appliedCoupon.code}`}
+                        </span>
+                      )}
                       {plan.future_price_label && (
                         <span className="sub-future-note">{plan.future_price_label}</span>
                       )}
@@ -166,12 +295,24 @@ export function SubscriptionsModal({ open, onClose }: Props) {
                       onClick={() => void handleSelectPlan(plan)}
                     >
                       {busySlug === plan.slug
-                        ? "Please wait…"
+                        ? t("common.loading", "Please wait…")
                         : isCurrent
-                          ? "✓ Current Plan"
+                          ? `✓ ${t("sub.currentPlan", "Current Plan")}`
                           : isPro
-                            ? `Upgrade to Pro (₹${Math.round(plan.price_inr)}/mo)`
-                            : `Switch to ${plan.name}`}
+                            ? appliedCoupon?.is_free_after_discount
+                              ? t("sub.redeemFreeBtn", "Redeem {plan} Free (Gift Card)", { plan: plan.name })
+                              : appliedCoupon
+                                ? t("sub.upgradeBtn", "Upgrade to {plan} ({price}/{period})", {
+                                    plan: plan.name,
+                                    price: formatInrShort(appliedCoupon.final_amount_inr),
+                                    period: plan.billing_period,
+                                  })
+                                : t("sub.upgradeBtn", "Upgrade to {plan} ({price}/{period})", {
+                                    plan: plan.name,
+                                    price: `₹${Math.round(plan.price_inr)}`,
+                                    period: plan.billing_period,
+                                  })
+                            : t("sub.switchBtn", "Switch to {plan}", { plan: plan.name })}
                     </button>
 
                     <ul className="sub-feature-list">
@@ -200,10 +341,10 @@ export function SubscriptionsModal({ open, onClose }: Props) {
 
         <div className="ds-platform-footer">
           <span className="ds-platform-foot-note">
-            No credit card required · Free &amp; Plus stay ₹0 during Beta · Cancel anytime once live.
+            {t("sub.footerNote", "No credit card required · Free & Plus stay ₹0 during Beta · Cancel anytime once live.")}
           </span>
           <button type="button" className="secondary-button" onClick={onClose}>
-            Close
+            {t("common.close", "Close")}
           </button>
         </div>
       </div>

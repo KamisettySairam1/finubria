@@ -46,6 +46,7 @@ type FinanceRecordManagerProps<
     form: Input,
     setForm: Dispatch<SetStateAction<Input>>,
   ) => ReactNode;
+  onRecordsChanged?: () => void;
 };
 
 function copyInput<Input>(input: Input): Input {
@@ -73,6 +74,7 @@ export function FinanceRecordManager<
   getFormValue,
   getRecordName,
   renderFields,
+  onRecordsChanged,
 }: FinanceRecordManagerProps<RecordType, Input>) {
   const { csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
@@ -150,6 +152,7 @@ export function FinanceRecordManager<
           ? `${recordLabel} updated successfully.`
           : `${recordLabel} added successfully.`,
       );
+      onRecordsChanged?.();
       closeForm();
     } catch (requestError) {
       showAlert(
@@ -174,6 +177,7 @@ export function FinanceRecordManager<
       setRecords((current) => current.filter((item) => item.id !== record.id));
       if (editingRecord?.id === record.id) closeForm();
       showAlert(`${recordLabel} deleted successfully.`);
+      onRecordsChanged?.();
     } catch (requestError) {
       showAlert(
         requestError instanceof Error ? requestError.message : `${recordLabel} could not be deleted.`,
@@ -190,6 +194,7 @@ export function FinanceRecordManager<
       const saved = await updateRecord(record.id, patch, csrfToken);
       setRecords((current) => replaceVersion(current, record, saved));
       showAlert(`${recordLabel} status updated successfully.`);
+      onRecordsChanged?.();
     } catch (requestError) {
       showAlert(
         requestError instanceof Error ? requestError.message : `${recordLabel} status could not be updated.`,

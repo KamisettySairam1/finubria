@@ -4,7 +4,6 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.db.models import Q, Sum
-from django.db.models.functions import TruncMonth
 from django.utils import timezone
 from rest_framework import permissions
 from rest_framework.response import Response
@@ -16,7 +15,7 @@ from apps.finance.models import (
     FinancialAsset,
     FinancialLiability,
 )
-from apps.finance.recurring import recurring_applies_to_month
+from apps.finance.recurring import recurring_applies_to_month, tx_counts_in_month
 from apps.loans.models import Loan
 
 from .serializers import FinancialSummarySerializer
@@ -101,21 +100,30 @@ class FinancialSummaryView(APIView):
             chart_months = six_month_window(period_start)
             period_month_list = [period_start]
 
-        period_transactions = FinanceTransaction.objects.filter(
-            user=request.user,
-            is_deleted=False,
-            is_active=True,
-            is_current=True,
-            approval_status__in=(
-                FinanceTransaction.ApprovalStatus.NOT_REQUIRED,
-                FinanceTransaction.ApprovalStatus.APPROVED,
-            ),
-            transaction_date__gte=period_start,
-            transaction_date__lte=period_end,
+        period_transactions = list(
+            FinanceTransaction.objects.filter(
+                user=request.user,
+                is_deleted=False,
+                is_active=True,
+                is_current=True,
+                approval_status__in=(
+                    FinanceTransaction.ApprovalStatus.NOT_REQUIRED,
+                    FinanceTransaction.ApprovalStatus.APPROVED,
+                ),
+                transaction_date__gte=period_start,
+                transaction_date__lte=period_end,
+            )
         )
-        period_totals = period_transactions.aggregate(
-            income=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.INCOME)),
-            expenses=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.EXPENSE)),
+        included_period_txs = [
+            tx for tx in period_transactions if tx_counts_in_month(tx, date(tx.transaction_date.year, tx.transaction_date.month, 1))
+        ]
+        direct_income = sum(
+            (tx.amount for tx in included_period_txs if tx.kind == FinanceTransaction.Kind.INCOME),
+            Decimal("0.00"),
+        )
+        direct_expenses = sum(
+            (tx.amount for tx in included_period_txs if tx.kind == FinanceTransaction.Kind.EXPENSE),
+            Decimal("0.00"),
         )
 
         # Recurring monthly transactions started BEFORE the selected month carry forward automatically
@@ -140,12 +148,9 @@ class FinancialSummaryView(APIView):
         recurring_income_add = Decimal("0.00")
         recurring_expense_add = Decimal("0.00")
         category_map: dict[str, Decimal] = {}
-        for row in (
-            period_transactions.filter(kind=FinanceTransaction.Kind.EXPENSE)
-            .values("category")
-            .annotate(amount=Sum("amount"))
-        ):
-            category_map[row["category"]] = row["amount"] or Decimal("0.00")
+        for tx in included_period_txs:
+            if tx.kind == FinanceTransaction.Kind.EXPENSE:
+                category_map[tx.category] = category_map.get(tx.category, Decimal("0.00")) + tx.amount
 
         for rtx in recurring_monthly_txs:
             for m_date in period_month_list:
@@ -161,38 +166,36 @@ class FinancialSummaryView(APIView):
         monthly_take_home_income = request.user.monthly_take_home_income
         base_monthly_income = monthly_take_home_income or Decimal("0.00")
         base_period_income = base_monthly_income * period_months
-        additional_income = (period_totals["income"] or Decimal("0.00")) + recurring_income_add
+        additional_income = direct_income + recurring_income_add
         income = base_period_income + additional_income
-        expenses = (period_totals["expenses"] or Decimal("0.00")) + recurring_expense_add
+        expenses = direct_expenses + recurring_expense_add
         category_breakdown = sorted(
             [{"category": cat, "amount": amt} for cat, amt in category_map.items()],
             key=lambda item: (-item["amount"], item["category"]),
         )
 
-        monthly_records = (
-            FinanceTransaction.objects.filter(
-                user=request.user,
-                is_deleted=False,
-                is_active=True,
-                is_current=True,
-                approval_status__in=(
-                    FinanceTransaction.ApprovalStatus.NOT_REQUIRED,
-                    FinanceTransaction.ApprovalStatus.APPROVED,
-                ),
-                transaction_date__gte=chart_months[0],
-                transaction_date__lte=period_end,
-            )
-            .annotate(month=TruncMonth("transaction_date"))
-            .values("month")
-            .annotate(
-                income=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.INCOME)),
-                expenses=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.EXPENSE)),
-            )
+        chart_txs = FinanceTransaction.objects.filter(
+            user=request.user,
+            is_deleted=False,
+            is_active=True,
+            is_current=True,
+            approval_status__in=(
+                FinanceTransaction.ApprovalStatus.NOT_REQUIRED,
+                FinanceTransaction.ApprovalStatus.APPROVED,
+            ),
+            transaction_date__gte=chart_months[0],
+            transaction_date__lte=period_end,
         )
-        monthly_by_date = {
-            date(record["month"].year, record["month"].month, 1): record
-            for record in monthly_records
-        }
+        monthly_by_date: dict[date, dict[str, Decimal]] = {}
+        for tx in chart_txs:
+            m_first = date(tx.transaction_date.year, tx.transaction_date.month, 1)
+            if not tx_counts_in_month(tx, m_first):
+                continue
+            bucket = monthly_by_date.setdefault(m_first, {"income": Decimal("0.00"), "expenses": Decimal("0.00")})
+            if tx.kind == FinanceTransaction.Kind.INCOME:
+                bucket["income"] += tx.amount
+            elif tx.kind == FinanceTransaction.Kind.EXPENSE:
+                bucket["expenses"] += tx.amount
         cash_flow = []
         for month in chart_months:
             rec_inc = Decimal("0.00")
