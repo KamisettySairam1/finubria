@@ -83,6 +83,7 @@ export function RemindersPage() {
   });
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [notifyTarget, setNotifyTarget] = useState<ReminderRecord | null>(null);
+  const [statusTab, setStatusTab] = useState<"active" | "completed" | "all">("active");
   const [pushPerm, setPushPerm] = useState<NotificationPermission | "unsupported">(() =>
     getNotificationPermission(),
   );
@@ -179,7 +180,7 @@ export function RemindersPage() {
     try {
       const updated = await setReminderStatus(reminder.id, "completed", csrfToken);
       setReminders((current) => replaceVersion(current, reminder, updated));
-      showAlert("Reminder completed successfully.");
+      showAlert("Reminder marked completed and moved to Completed.", "success");
     } catch (requestError) {
       showAlert(requestError instanceof Error ? requestError.message : "Reminder could not be updated.", "error");
     }
@@ -220,7 +221,24 @@ export function RemindersPage() {
   const currentReminders = reminders.filter(
     (reminder) => reminder.is_active && reminder.is_current,
   );
-  const visibleReminders = filterLifecycleRecords(reminders, filters);
+  const lifecycleFiltered = filterLifecycleRecords(reminders, filters);
+  const openCount = lifecycleFiltered.filter((r) => r.status === "open").length;
+  const completedCount = lifecycleFiltered.filter((r) => r.status === "completed").length;
+  const visibleReminders = lifecycleFiltered
+    .filter((r) =>
+      statusTab === "all"
+        ? true
+        : statusTab === "completed"
+          ? r.status === "completed"
+          : r.status === "open",
+    )
+    .slice()
+    .sort((a, b) => {
+      if (a.status !== b.status) return a.status === "open" ? -1 : 1;
+      const aTime = Date.parse(a.due_at);
+      const bTime = Date.parse(b.due_at);
+      return a.status === "completed" ? bTime - aTime : aTime - bTime;
+    });
   const dueCount = currentReminders.filter(
     (reminder) => reminder.status === "open" && Date.parse(reminder.due_at) <= now,
   ).length;
@@ -379,6 +397,31 @@ export function RemindersPage() {
             rows={visibleReminders}
           />
         </div>
+        <nav
+          className="finance-section-tabs"
+          aria-label="Reminder status"
+          role="tablist"
+          style={{ margin: "0 18px 12px" }}
+        >
+          {(
+            [
+              { id: "active", label: `Active (${openCount})` },
+              { id: "completed", label: `Completed (${completedCount})` },
+              { id: "all", label: `All (${lifecycleFiltered.length})` },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={statusTab === item.id}
+              className={`finance-section-tab${statusTab === item.id ? " active" : ""}`}
+              onClick={() => setStatusTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
         <LifecycleFilterControls filters={filters} onChange={setFilters} />
         {pushPerm !== "unsupported" && (
           <div className="rem-push-bar">
@@ -399,8 +442,20 @@ export function RemindersPage() {
         <PageStatus loading={loading} error={null} />
         {!loading && !loadError && visibleReminders.length === 0 && (
           <div className="table-empty-state">
-            <strong>{reminderPage.emptyTitle}</strong>
-            <p>{reminderPage.emptyDescription}</p>
+            <strong>
+              {statusTab === "completed"
+                ? "No completed reminders yet"
+                : statusTab === "active"
+                  ? "No active reminders"
+                  : reminderPage.emptyTitle}
+            </strong>
+            <p>
+              {statusTab === "completed"
+                ? "Reminders you mark done or confirm payment for will appear here."
+                : statusTab === "active"
+                  ? "All caught up! Add a new reminder above or check Completed."
+                  : reminderPage.emptyDescription}
+            </p>
           </div>
         )}
         {!loading && !loadError && visibleReminders.length > 0 && (

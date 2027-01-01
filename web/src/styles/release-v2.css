@@ -1150,14 +1150,26 @@ body[data-theme="dark"] .rem-repeat-pill {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
-  padding: 10px 14px;
-  margin-bottom: 12px;
+  margin: 0 18px 14px;
+  padding: 12px 14px;
   border-radius: 12px;
   border: 1px solid #d5e2f2;
   background: #f4f8ff;
   font-size: 0.83rem;
+  line-height: 1.45;
+}
+
+.rem-push-bar > span {
+  flex: 1 1 220px;
+}
+
+.rem-push-bar > button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 14px;
+  white-space: nowrap;
 }
 
 body[data-theme="dark"] .rem-push-bar {
@@ -1166,6 +1178,21 @@ body[data-theme="dark"] .rem-push-bar {
 }
 
 @media (max-width: 640px) {
+  .rem-push-bar {
+    margin: 0 14px 12px;
+    padding: 12px;
+  }
+
+  .form-actions {
+    flex-direction: row !important;
+    justify-content: flex-end !important;
+    align-items: center !important;
+    flex-wrap: wrap !important;
+  }
+
+  .form-actions > button {
+    width: auto !important;
+  }
   .unsaved-dialog-footer {
     display: grid !important;
     grid-template-columns: 1fr 1fr !important;

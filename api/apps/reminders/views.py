@@ -19,8 +19,17 @@ class ReminderViewSet(viewsets.ModelViewSet):
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_queryset(self):
+        from django.db.models import Case, IntegerField, Value, When
+
+        qs = Reminder.objects.filter(user=self.request.user).annotate(
+            _status_rank=Case(
+                When(status=Reminder.Status.OPEN, then=Value(0)),
+                default=Value(1),
+                output_field=IntegerField(),
+            )
+        ).order_by("_status_rank", "due_at")
         return versioned_queryset(
-            Reminder.objects.filter(user=self.request.user),
+            qs,
             self.request.query_params,
             self.action,
         )
