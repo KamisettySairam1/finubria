@@ -97,7 +97,15 @@ function ProtectedApp() {
     return <MoneyLoader label={appMetadata.loadingLabel} variant="screen" />;
   }
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    const fullTarget = `${location.pathname}${location.search}`;
+    if (location.search.includes("join=")) {
+      try {
+        window.sessionStorage.setItem("finubria-post-login-redirect", fullTarget);
+      } catch {
+        // ignore storage errors
+      }
+    }
+    return <Navigate to="/login" replace state={{ from: fullTarget }} />;
   }
   return (
     <UnsavedChangesProvider>

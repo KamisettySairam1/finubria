@@ -25,6 +25,26 @@ import {
   type TrackedSession,
 } from "../api";
 
+const POST_LOGIN_REDIRECT_KEY = "finubria-post-login-redirect";
+
+function resolvePostLoginRedirect(stateFrom: unknown, consume = false): string {
+  const fromState = typeof stateFrom === "string" ? stateFrom.trim() : "";
+  let saved = "";
+  try {
+    saved = window.sessionStorage.getItem(POST_LOGIN_REDIRECT_KEY) || "";
+    if (consume && saved) {
+      window.sessionStorage.removeItem(POST_LOGIN_REDIRECT_KEY);
+    }
+  } catch {
+    saved = "";
+  }
+  const candidate = fromState || saved;
+  if (candidate.startsWith("/") && !candidate.startsWith("//") && candidate !== "/login" && candidate !== "/register") {
+    return candidate;
+  }
+  return "/overview";
+}
+
 type AccessPageProps = {
   mode: "login" | "register";
 };
@@ -218,7 +238,6 @@ export function AccessPage({ mode }: AccessPageProps) {
       return;
     }
 
-    const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
     let active = true;
     let lastWidth = 0;
 
@@ -247,7 +266,7 @@ export function AccessPage({ mode }: AccessPageProps) {
               } else {
                 showAlert(`Welcome back to ${brandName}!`, "success");
               }
-              navigate(redirectTo, { replace: true });
+              navigate(resolvePostLoginRedirect((location.state as { from?: string } | null)?.from, true), { replace: true });
             },
             (requestError: unknown) => {
               if (
@@ -327,7 +346,10 @@ export function AccessPage({ mode }: AccessPageProps) {
     };
   }, [authView, brandName, googleConfig, location.state, loginWithGoogle, navigate, showAlert]);
 
-  if (!loading && user) return <Navigate to="/overview" replace />;
+  if (!loading && user) {
+    const next = resolvePostLoginRedirect((location.state as { from?: string } | null)?.from, true);
+    return <Navigate to={next} replace />;
+  }
 
   function switchAuthView(nextView: "default" | "forgot" | "change") {
     setAuthView(nextView);
@@ -507,7 +529,7 @@ export function AccessPage({ mode }: AccessPageProps) {
         });
         showAlert("Account created successfully! Welcome to Finubria.", "success");
       }
-      const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
+      const redirectTo = resolvePostLoginRedirect((location.state as { from?: string } | null)?.from, true);
       navigate(redirectTo, { replace: true });
     } catch (requestError) {
       if (requestError instanceof ApiError) {
@@ -711,7 +733,7 @@ export function AccessPage({ mode }: AccessPageProps) {
     const isGoogleConflict = Boolean(deviceConflict.pendingGoogleCredential);
     if (isGoogleConflict) setGoogleSubmitting(true);
     else setSubmitting(true);
-    const redirectTo = (location.state as { from?: string } | null)?.from ?? "/overview";
+    const redirectTo = resolvePostLoginRedirect((location.state as { from?: string } | null)?.from, true);
     try {
       if (deviceConflict.pendingGoogleCredential) {
         await loginWithGoogle(deviceConflict.pendingGoogleCredential, true);
@@ -1292,7 +1314,8 @@ export function AccessPage({ mode }: AccessPageProps) {
         )}
 
         <p className="access-switch">
-          {mode === "login" ? `New to ${brandName}?` : page.switchText} <Link to={page.switchPath}>{page.switchLabel}</Link>
+          {mode === "login" ? `New to ${brandName}?` : page.switchText}{" "}
+          <Link to={page.switchPath} state={location.state}>{page.switchLabel}</Link>
         </p>
         </div>
       </section>
