@@ -28,7 +28,7 @@ type MobileMoreSheetProps = {
   settingsRoute: string;
   complaintsEnabled: boolean;
   aiEnabled: boolean;
-  feedbackUrl: string;
+  onOpenFeedback: () => void;
   onOpenModal: (req: PlatformModalRequest) => void;
   onOpenBulkImport: () => void;
   onOpenReport: () => void;
@@ -43,7 +43,7 @@ export function MobileMoreSheet({
   settingsRoute,
   complaintsEnabled,
   aiEnabled,
-  feedbackUrl,
+  onOpenFeedback,
   onOpenModal,
   onOpenBulkImport,
   onOpenReport,
@@ -280,15 +280,16 @@ export function MobileMoreSheet({
 
           {/* Feedback / Report */}
           <div className="profile-pop-foot-row">
-            <a
+            <button
               className="profile-foot-chip"
-              href={feedbackUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onClose}
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenFeedback();
+              }}
             >
               <span aria-hidden="true">💬</span> {t("profile.feedback", "Feedback")}
-            </a>
+            </button>
             {complaintsEnabled && (
               <button
                 className="profile-foot-chip"

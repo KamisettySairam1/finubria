@@ -12,12 +12,14 @@ from apps.core.encryption import encrypt_text
 from apps.notifications.services import create_notification
 from .models import (
     RecoveryAgentProfile,
+    RecoveryAgentReview,
     RecoveryAgreement,
     RecoveryAuditEvent,
     RecoveryRequest,
 )
 from .serializers import (
     RecoveryAgentProfileSerializer,
+    RecoveryAgentReviewSerializer,
     RecoveryAgreementSerializer,
     RecoveryRequestSerializer,
 )
@@ -229,3 +231,32 @@ class UpdateAgreementStatusView(APIView):
         return Response(
             RecoveryAgreementSerializer(agreement, context={"request": request}).data
         )
+
+
+class AgentReviewsView(APIView):
+    """List or submit/update a 1-5 star rating & feedback for a Recovery Agent."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, agent_id):
+        profile = get_object_or_404(RecoveryAgentProfile, id=agent_id)
+        reviews = profile.reviews.select_related("reviewer")[:50]
+        return Response(RecoveryAgentReviewSerializer(reviews, many=True).data)
+
+    def post(self, request, agent_id):
+        profile = get_object_or_404(RecoveryAgentProfile, id=agent_id)
+        if profile.user_id == request.user.id:
+            return Response({"detail": "You cannot review your own agent profile."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            rating = int(request.data.get("rating") or 0)
+        except (TypeError, ValueError):
+            rating = 0
+        if rating < 1 or rating > 5:
+            return Response({"detail": "Rating must be between 1 and 5 stars."}, status=status.HTTP_400_BAD_REQUEST)
+        feedback = (request.data.get("feedback") or "").strip()[:1000]
+        review, _ = RecoveryAgentReview.objects.update_or_create(
+            agent_profile=profile,
+            reviewer=request.user,
+            defaults={"rating": rating, "feedback": feedback},
+        )
+        return Response(RecoveryAgentReviewSerializer(review).data, status=status.HTTP_201_CREATED)

@@ -89,6 +89,10 @@ class MarketplacePost(VersionedRecord):
         choices=PostStatus.choices,
         default=PostStatus.OPEN,
     )
+    media_name = models.CharField(max_length=180, blank=True, default="")
+    media_mime = models.CharField(max_length=80, blank=True, default="")
+    media_size = models.PositiveIntegerField(default=0)
+    media_data_encrypted = models.TextField(blank=True, default="", editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

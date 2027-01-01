@@ -5,6 +5,7 @@ import { useProfile } from "../app/ProfileContext";
 import { useSubscription } from "../app/SubscriptionContext";
 import { useTheme } from "../app/ThemeContext";
 import { useSession } from "../app/SessionContext";
+import { useUnsavedChanges } from "../app/UnsavedChangesContext";
 import { LANGUAGE_OPTIONS, useI18n, type SupportedLanguage } from "../i18n/I18nContext";
 import { FormField, MoneyField, SelectField } from "../components/ui/FormField";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
@@ -31,7 +32,7 @@ const SubscriptionsModal = lazy(() =>
 );
 
 const page = {
-  eyebrow: "PREFERENCES",
+  eyebrow: "SETTINGS",
   title: "Account preferences",
   description: "Manage your profile, security, and workspace appearance.",
   profile: "Personal details",
@@ -57,6 +58,7 @@ export function SettingsPage() {
   const kycEnabled = isEnabled("kyc_verification");
   const sessionSecurityEnabled = isEnabled("session_security");
   const { user, csrfToken, logout, refresh } = useSession();
+  const unsaved = useUnsavedChanges();
   const { profile: preloadedProfile, setProfileData } = useProfile();
   const { plans, currentSlug } = useSubscription();
   const { showAlert } = useCustomAlert();
@@ -199,6 +201,7 @@ export function SettingsPage() {
       setSavedProfile(updatedProfile);
       setProfileData(updatedProfile);
       setPanNumber("");
+      unsaved?.clearDirty();
       showAlert("Your account details were saved.", "success");
       await refresh();
     } catch (requestError) {
@@ -243,6 +246,7 @@ export function SettingsPage() {
             : current,
         );
       }
+      unsaved?.clearDirty();
       showAlert(result.detail || (hasExistingPassword ? "Your password was updated." : "Your password was set."), "success");
     } catch (requestError) {
       const msg = requestError instanceof Error ? requestError.message : "Password could not be changed.";

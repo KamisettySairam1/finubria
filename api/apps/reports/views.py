@@ -1,6 +1,7 @@
-from calendar import month_abbr
+from calendar import month_abbr, monthrange
 from datetime import date
 from decimal import Decimal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.db.models import Q, Sum
 from django.db.models.functions import TruncMonth
@@ -20,10 +21,22 @@ from apps.loans.models import Loan
 
 from .serializers import FinancialSummarySerializer
 
+APP_LAUNCH_YEAR = 2026
 
-def six_month_window(today: date) -> list[date]:
+
+def user_local_today(user) -> date:
+    """Computes 'today' in the user's preferred timezone (defaults to Asia/Kolkata)."""
+    tz_name = (getattr(user, "preferred_timezone", "") or "Asia/Kolkata").strip()
+    try:
+        tz = ZoneInfo(tz_name)
+    except (ZoneInfoNotFoundError, ValueError):
+        tz = ZoneInfo("Asia/Kolkata")
+    return timezone.now().astimezone(tz).date()
+
+
+def six_month_window(anchor: date) -> list[date]:
     months = []
-    year, month = today.year, today.month
+    year, month = anchor.year, anchor.month
     for _ in range(5):
         month -= 1
         if month == 0:
@@ -42,21 +55,51 @@ class FinancialSummaryView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        today = timezone.localdate()
+        today = user_local_today(request.user)
+        min_year = APP_LAUNCH_YEAR
+        max_year = max(today.year + 1, 2028)
+        available_years = list(range(min_year, max_year + 1))
+
         period_param = (request.query_params.get("period") or "month").strip().lower()
         is_year = period_param == "year"
         period = "year" if is_year else "month"
 
+        raw_year = request.query_params.get("year")
+        raw_month = request.query_params.get("month")
+        try:
+            selected_year = int(raw_year) if raw_year else today.year
+        except (TypeError, ValueError):
+            selected_year = today.year
+        selected_year = max(min_year, min(max_year, selected_year))
+
+        try:
+            selected_month = int(raw_month) if raw_month else today.month
+        except (TypeError, ValueError):
+            selected_month = today.month
+        selected_month = max(1, min(12, selected_month))
+
         if is_year:
-            period_start = date(today.year, 1, 1)
-            period_months = today.month
-            period_label = f"{today.year} YTD ({period_months} mo)"
-            chart_months = [date(today.year, m, 1) for m in range(1, today.month + 1)]
+            period_start = date(selected_year, 1, 1)
+            if selected_year == today.year:
+                period_end = today
+                period_months = today.month
+                period_label = f"{selected_year} YTD ({period_months} mo)"
+                chart_months = [date(selected_year, m, 1) for m in range(1, today.month + 1)]
+                period_month_list = [date(selected_year, m, 1) for m in range(1, today.month + 1)]
+            else:
+                period_end = date(selected_year, 12, 31)
+                period_months = 12
+                period_label = f"{selected_year}"
+                chart_months = [date(selected_year, m, 1) for m in range(1, 13)]
+                period_month_list = [date(selected_year, m, 1) for m in range(1, 13)]
         else:
-            period_start = date(today.year, today.month, 1)
+            last_day = monthrange(selected_year, selected_month)[1]
+            period_start = date(selected_year, selected_month, 1)
+            period_end = date(selected_year, selected_month, last_day)
             period_months = 1
-            period_label = f"{month_abbr[today.month]} {today.year}"
-            chart_months = six_month_window(today)
+            period_label = f"{month_abbr[selected_month]} {selected_year}"
+            chart_months = six_month_window(period_start)
+            period_month_list = [period_start]
 
         period_transactions = FinanceTransaction.objects.filter(
             user=request.user,
@@ -68,13 +111,14 @@ class FinancialSummaryView(APIView):
                 FinanceTransaction.ApprovalStatus.APPROVED,
             ),
             transaction_date__gte=period_start,
-            transaction_date__lte=today,
+            transaction_date__lte=period_end,
         )
         period_totals = period_transactions.aggregate(
             income=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.INCOME)),
             expenses=Sum("amount", filter=Q(kind=FinanceTransaction.Kind.EXPENSE)),
         )
-        # Recurring monthly transactions started BEFORE the current month carry forward automatically
+
+        # Recurring monthly transactions started BEFORE the selected month carry forward automatically
         # for every active month until their recurring_months schedule completes (zero double-counting).
         recurring_monthly_txs = list(
             FinanceTransaction.objects.filter(
@@ -87,15 +131,12 @@ class FinancialSummaryView(APIView):
                     FinanceTransaction.ApprovalStatus.APPROVED,
                 ),
                 frequency=FinanceTransaction.Frequency.MONTHLY,
-                transaction_date__lte=today,
+                transaction_date__lte=period_end,
             ).filter(
                 Q(recurring_end_date__isnull=True) | Q(recurring_end_date__gte=chart_months[0])
             )
         )
-        period_month_list = [
-            date(today.year, m, 1)
-            for m in range(1 if is_year else today.month, today.month + 1)
-        ]
+
         recurring_income_add = Decimal("0.00")
         recurring_expense_add = Decimal("0.00")
         category_map: dict[str, Decimal] = {}
@@ -139,7 +180,7 @@ class FinancialSummaryView(APIView):
                     FinanceTransaction.ApprovalStatus.APPROVED,
                 ),
                 transaction_date__gte=chart_months[0],
-                transaction_date__lte=today,
+                transaction_date__lte=period_end,
             )
             .annotate(month=TruncMonth("transaction_date"))
             .values("month")
@@ -162,9 +203,14 @@ class FinancialSummaryView(APIView):
                         rec_inc += rtx.amount
                     elif rtx.kind == FinanceTransaction.Kind.EXPENSE:
                         rec_exp += rtx.amount
+            label = (
+                f"{month_abbr[month.month]} '{str(month.year)[2:]}"
+                if not is_year and month.year != selected_year
+                else month_abbr[month.month]
+            )
             cash_flow.append(
                 {
-                    "month": month_abbr[month.month],
+                    "month": label,
                     "income": base_monthly_income
                     + (monthly_by_date.get(month, {}).get("income") or Decimal("0.00"))
                     + rec_inc,
@@ -172,6 +218,7 @@ class FinancialSummaryView(APIView):
                     + rec_exp,
                 }
             )
+
         loans = Loan.objects.filter(
             user=request.user,
             is_deleted=False,
@@ -214,6 +261,9 @@ class FinancialSummaryView(APIView):
             "period": period,
             "period_label": period_label,
             "period_months": period_months,
+            "selected_year": selected_year,
+            "selected_month": selected_month,
+            "available_years": available_years,
             "annual_gross_income": request.user.annual_gross_income,
             "monthly_take_home_income": monthly_take_home_income,
             "estimated_monthly_surplus": (

@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     AgentDirectoryView,
+    AgentReviewsView,
     ApplyRecoveryRequestView,
     MyAgentProfileView,
     MyAgreementsView,
@@ -14,6 +15,7 @@ app_name = "recovery"
 urlpatterns = [
     path("agent-profile/", MyAgentProfileView.as_view(), name="my-agent-profile"),
     path("agents/", AgentDirectoryView.as_view(), name="agent-directory"),
+    path("agents/<uuid:agent_id>/reviews/", AgentReviewsView.as_view(), name="agent-reviews"),
     path("requests/", RecoveryRequestListCreateView.as_view(), name="requests"),
     path(
         "requests/<uuid:request_id>/apply/",

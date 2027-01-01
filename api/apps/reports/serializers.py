@@ -16,6 +16,9 @@ class FinancialSummarySerializer(serializers.Serializer):
     period = serializers.CharField(default="month")
     period_label = serializers.CharField(default="")
     period_months = serializers.IntegerField(default=1)
+    selected_year = serializers.IntegerField(required=False)
+    selected_month = serializers.IntegerField(required=False)
+    available_years = serializers.ListField(child=serializers.IntegerField(), required=False)
     annual_gross_income = serializers.DecimalField(
         max_digits=14,
         decimal_places=2,

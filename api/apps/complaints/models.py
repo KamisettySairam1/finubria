@@ -65,3 +65,40 @@ class UserReport(models.Model):
                 UserReport, "RP", pad=5
             )
         super().save(*args, **kwargs)
+
+
+class UserFeedback(models.Model):
+    """In-app user feedback & bug reports (replaces external Google Form)."""
+
+    class FeedbackType(models.TextChoices):
+        BUG = "bug", "Bug / Error"
+        UX = "ux", "UI / Experience"
+        FEATURE = "feature", "Feature request"
+        OTHER = "other", "General feedback"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reporter = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="submitted_feedback",
+    )
+    feature_area = models.CharField(max_length=80)
+    feedback_type = models.CharField(
+        max_length=20,
+        choices=FeedbackType.choices,
+        default=FeedbackType.BUG,
+    )
+    message = models.TextField(max_length=2500)
+    contact_email = models.EmailField(blank=True, default="")
+    page_path = models.CharField(max_length=200, blank=True, default="")
+    emailed = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "user_feedback"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["created_at"], name="user_feedback_time_idx"),
+        ]

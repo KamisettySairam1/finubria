@@ -1,13 +1,37 @@
+from django.db.models import Avg
 from rest_framework import serializers
 
 from apps.core.encryption import decrypt_text, encrypt_text
-from .models import RecoveryAgentProfile, RecoveryAgreement, RecoveryRequest
+from .models import RecoveryAgentProfile, RecoveryAgentReview, RecoveryAgreement, RecoveryRequest
+
+
+class RecoveryAgentReviewSerializer(serializers.ModelSerializer):
+    reviewer_username = serializers.CharField(source="reviewer.username", read_only=True)
+    reviewer_display_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RecoveryAgentReview
+        fields = [
+            "id",
+            "reviewer_username",
+            "reviewer_display_name",
+            "rating",
+            "feedback",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "reviewer_username", "reviewer_display_name", "created_at", "updated_at"]
+
+    def get_reviewer_display_name(self, obj):
+        return obj.reviewer.get_full_name() or obj.reviewer.get_username()
 
 
 class RecoveryAgentProfileSerializer(serializers.ModelSerializer):
     username = serializers.CharField(source="user.username", read_only=True)
     display_name = serializers.SerializerMethodField()
     customer_display_id = serializers.CharField(source="user.display_id", read_only=True)
+    avg_rating = serializers.SerializerMethodField()
+    review_count = serializers.SerializerMethodField()
 
     class Meta:
         model = RecoveryAgentProfile
@@ -26,6 +50,8 @@ class RecoveryAgentProfileSerializer(serializers.ModelSerializer):
             "is_available",
             "is_verified",
             "completed_cases",
+            "avg_rating",
+            "review_count",
             "updated_at",
         ]
         read_only_fields = [
@@ -37,11 +63,20 @@ class RecoveryAgentProfileSerializer(serializers.ModelSerializer):
             "customer_display_id",
             "is_verified",
             "completed_cases",
+            "avg_rating",
+            "review_count",
             "updated_at",
         ]
 
     def get_display_name(self, obj):
         return obj.user.get_full_name() or obj.user.get_username()
+
+    def get_avg_rating(self, obj):
+        avg = obj.reviews.aggregate(a=Avg("rating"))["a"]
+        return round(float(avg), 1) if avg is not None else 0.0
+
+    def get_review_count(self, obj):
+        return obj.reviews.count()
 
 
 class RecoveryRequestSerializer(serializers.ModelSerializer):

@@ -40,6 +40,9 @@ const BulkImportModal = lazy(() =>
 const SubscriptionsModal = lazy(() =>
   import("../../features/subscriptions/SubscriptionsModal").then((m) => ({ default: m.SubscriptionsModal })),
 );
+const FeedbackModal = lazy(() =>
+  import("../../features/complaints/FeedbackModal").then((m) => ({ default: m.FeedbackModal })),
+);
 
 type NavEntry = {
   key: string;
@@ -71,9 +74,6 @@ const DEFAULT_MODULE_ICONS: Record<string, string> = {
   tools: "◷",
 };
 
-const FEEDBACK_FORM_URL =
-  "https://docs.google.com/forms/d/e/1FAIpQLSfaZq2cz_gZ7JdQI-3QuQgtv4hUh8uQTVwh51BBMm1CdyoIXw/viewform?usp=publish-editor";
-
 export function HeaderNav() {
   const { user, logout } = useSession();
   const { currentPlanName: planName } = useSubscription();
@@ -96,6 +96,7 @@ export function HeaderNav() {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [bulkImportOpen, setBulkImportOpen] = useState(false);
   const [plansOpen, setPlansOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
 
   // Idle-prefetch SubscriptionsModal chunk so opening the plans popup is instantaneous
@@ -194,6 +195,29 @@ export function HeaderNav() {
         });
       }
     }
+
+    // Always expose Split & Mutual Agreements inside Tools / Lending navigation
+    const ensureItem = (groupId: string, entry: NavEntry) => {
+      const grp = groups.get(groupId);
+      if (!grp) return;
+      if (!grp.items.some((it) => it.to === entry.to)) {
+        grp.items.push(entry);
+      }
+    };
+    ensureItem("tools", {
+      key: "split",
+      label: "Split",
+      to: "/split",
+      icon: "⇄",
+      description: "Split shared bills & settle up",
+    });
+    ensureItem("lending", {
+      key: "agreements",
+      label: "Mutual Agreements",
+      to: "/agreements",
+      icon: "🤝",
+      description: "Dual-approval cash & online records",
+    });
 
     return Array.from(groups.values()).sort((a, b) => a.order - b.order);
   }, [features, t]);
@@ -512,16 +536,17 @@ export function HeaderNav() {
               </div>
 
               <div className="profile-pop-foot-row">
-                <a
+                <button
                   className="profile-foot-chip"
-                  href={FEEDBACK_FORM_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  type="button"
                   role="menuitem"
-                  onClick={() => setOpenMenu(null)}
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setFeedbackOpen(true);
+                  }}
                 >
                   <span aria-hidden="true">💬</span> {t("profile.feedback", "Feedback")}
-                </a>
+                </button>
                 {complaintsEnabled && (
                   <button
                     className="profile-foot-chip"
@@ -569,7 +594,7 @@ export function HeaderNav() {
         settingsRoute={String(settingsMeta.route || "/settings")}
         complaintsEnabled={complaintsEnabled}
         aiEnabled={isEnabled("ai_assistant")}
-        feedbackUrl={FEEDBACK_FORM_URL}
+        onOpenFeedback={() => setFeedbackOpen(true)}
         onOpenModal={handleOpenPlatformModal}
         onOpenBulkImport={() => setBulkImportOpen(true)}
         onOpenReport={() => openReport({ targetType: "header" })}
@@ -624,6 +649,12 @@ export function HeaderNav() {
           <SubscriptionsModal
             open={plansOpen}
             onClose={() => setPlansOpen(false)}
+          />
+        )}
+        {feedbackOpen && (
+          <FeedbackModal
+            open={feedbackOpen}
+            onClose={() => setFeedbackOpen(false)}
           />
         )}
       </Suspense>

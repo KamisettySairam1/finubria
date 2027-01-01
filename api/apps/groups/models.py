@@ -107,3 +107,32 @@ class GroupAuditEvent(models.Model):
     class Meta:
         db_table = "group_audit_event"
         ordering = ["created_at"]
+
+
+class GroupMessage(models.Model):
+    """WhatsApp-style encrypted group chat message with optional file/image/PDF attachment."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    group = models.ForeignKey(
+        FinancialGroup,
+        on_delete=models.CASCADE,
+        related_name="chat_messages",
+    )
+    sender = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="sent_group_messages",
+    )
+    body_encrypted = models.TextField(blank=True, default="", editable=False)
+    attachment_name = models.CharField(max_length=180, blank=True, default="")
+    attachment_mime = models.CharField(max_length=80, blank=True, default="")
+    attachment_size = models.PositiveIntegerField(default=0)
+    attachment_data_encrypted = models.TextField(blank=True, default="", editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "group_chat_message"
+        ordering = ["created_at"]
+        indexes = [
+            models.Index(fields=["group", "created_at"], name="group_msg_time_idx"),
+        ]

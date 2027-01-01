@@ -20,7 +20,12 @@ class ChatMessageSerializer(serializers.ModelSerializer):
     sender_display_id = serializers.CharField(source="sender.display_id", read_only=True)
     sender_display_name = serializers.SerializerMethodField()
     is_mine = serializers.SerializerMethodField()
-    body = serializers.CharField(max_length=2000, write_only=True)
+    body = serializers.CharField(max_length=2000, write_only=True, required=False, allow_blank=True)
+    attachment_data = serializers.CharField(write_only=True, required=False, allow_blank=True)
+    attachment_name = serializers.CharField(max_length=180, required=False, allow_blank=True)
+    attachment_mime = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    attachment_size = serializers.IntegerField(required=False, default=0)
+    has_attachment = serializers.SerializerMethodField()
     text = serializers.SerializerMethodField()
 
     class Meta:
@@ -35,6 +40,11 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             "sender_display_name",
             "is_mine",
             "body",
+            "attachment_data",
+            "attachment_name",
+            "attachment_mime",
+            "attachment_size",
+            "has_attachment",
             "text",
             "created_at",
             "read_at",
@@ -48,6 +58,7 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             "sender_display_id",
             "sender_display_name",
             "is_mine",
+            "has_attachment",
             "text",
             "created_at",
             "read_at",
@@ -60,19 +71,35 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         req = self.context.get("request")
         return bool(req and msg.sender_id == req.user.id)
 
-    def get_text(self, msg):
-        return decrypt_text(msg.body_encrypted)
+    def get_has_attachment(self, msg):
+        return bool(msg.attachment_data_encrypted)
 
-    def validate_body(self, value):
-        cleaned = (value or "").strip()
-        if not cleaned:
-            raise serializers.ValidationError("Message text cannot be empty.")
-        return cleaned
+    def get_text(self, msg):
+        return decrypt_text(msg.body_encrypted) if msg.body_encrypted else ""
+
+    def validate(self, attrs):
+        body = (attrs.get("body") or "").strip()
+        att_data = (attrs.get("attachment_data") or "").strip()
+        att_mime = (attrs.get("attachment_mime") or "").strip().lower()
+        if not body and not att_data:
+            raise serializers.ValidationError("Message text or attachment is required.")
+        if att_data:
+            allowed = {"image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf", "text/plain", "text/csv"}
+            if att_mime not in allowed or not att_data.startswith("data:"):
+                raise serializers.ValidationError({"attachment_data": "Unsupported file type."})
+            if len(att_data) > 4_200_000:
+                raise serializers.ValidationError({"attachment_data": "File is too large (max 3 MB)."})
+        attrs["body"] = body
+        attrs["attachment_data"] = att_data
+        attrs["attachment_mime"] = att_mime
+        return attrs
 
     def create(self, validated_data):
-        plaintext = validated_data.pop("body")
+        plaintext = validated_data.pop("body", "")
+        att_data = validated_data.pop("attachment_data", "")
         return ChatMessage.objects.create(
-            body_encrypted=encrypt_text(plaintext),
+            body_encrypted=encrypt_text(plaintext) if plaintext else "",
+            attachment_data_encrypted=encrypt_text(att_data) if att_data else "",
             **validated_data,
         )
 
@@ -119,7 +146,7 @@ class ChatThreadSerializer(serializers.ModelSerializer):
         if not last:
             return None
         return {
-            "preview": decrypt_text(last.body_encrypted)[:120],
+            "preview": (decrypt_text(last.body_encrypted)[:120] if last.body_encrypted else f"📎 {last.attachment_name or 'Attachment'}"),
             "sender_username": last.sender.username,
             "created_at": last.created_at,
         }
@@ -246,3 +273,56 @@ class ChatThreadMessagesView(APIView):
             entity_display_id=thread.display_id,
         )
         return Response(data, status=status.HTTP_201_CREATED)
+
+
+class MemberLookupView(APIView):
+    """Verifies whether a username exists and is active before opening a DM chat."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        username = (request.query_params.get("username") or "").strip().lstrip("@")
+        if not username:
+            return Response({"found": False, "detail": "Enter a username to verify."}, status=status.HTTP_400_BAD_REQUEST)
+        user = get_user_model().objects.filter(
+            username__iexact=username,
+            is_active=True,
+            is_deleted=False,
+        ).first()
+        if not user:
+            return Response({"found": False, "detail": f"No active Finubria member found for '@{username}'."})
+        if user.id == request.user.id:
+            return Response({"found": False, "detail": "That is your own username."})
+        first, second = sorted([request.user, user], key=lambda u: u.id)
+        existing = ChatThread.objects.filter(participant_one=first, participant_two=second).first()
+        return Response(
+            {
+                "found": True,
+                "username": user.username,
+                "display_name": (user.get_full_name() or user.username).strip(),
+                "display_id": user.display_id,
+                "avatar_url": user.avatar_url or "",
+                "existing_thread_id": str(existing.id) if existing else None,
+                "detail": f"Verified! @{user.username} is active on Finubria.",
+            }
+        )
+
+
+class ChatMessageAttachmentView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, thread_id, message_id):
+        thread = get_object_or_404(ChatThread, id=thread_id)
+        if request.user.id not in (thread.participant_one_id, thread.participant_two_id):
+            raise PermissionDenied("You are not a participant in this thread.")
+        msg = get_object_or_404(ChatMessage, id=message_id, thread=thread)
+        if not msg.attachment_data_encrypted:
+            return Response({"detail": "No attachment found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(
+            {
+                "name": msg.attachment_name,
+                "mime": msg.attachment_mime,
+                "size": msg.attachment_size,
+                "data_url": decrypt_text(msg.attachment_data_encrypted),
+            }
+        )

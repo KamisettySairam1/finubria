@@ -418,3 +418,24 @@ class ConversationMessagesView(APIView):
             DirectMessageSerializer(message, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class MarketplacePostMediaView(APIView):
+    """Returns decrypted photo/PDF data URL attached to a Community Feed post."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, post_id):
+        from apps.core.encryption import decrypt_text
+
+        post = get_object_or_404(MarketplacePost, id=post_id, is_deleted=False)
+        if not post.media_data_encrypted:
+            return Response({"detail": "No media attached to this post."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(
+            {
+                "name": post.media_name,
+                "mime": post.media_mime,
+                "size": post.media_size,
+                "data_url": decrypt_text(post.media_data_encrypted),
+            }
+        )

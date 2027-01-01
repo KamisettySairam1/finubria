@@ -1,8 +1,14 @@
-import { Suspense, lazy, type ReactNode } from "react";
+import { Suspense, lazy, useState, type ReactNode } from "react";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
 import { useI18n } from "../../i18n/I18nContext";
 import { ProfileCompletionBanner } from "../ui/ProfileCompletionBanner";
 import { HeaderNav } from "./HeaderNav";
+
+const FeedbackModal = lazy(() =>
+  import("../../features/complaints/FeedbackModal").then((m) => ({
+    default: m.FeedbackModal,
+  })),
+);
 
 const FloatingAiAssistant = lazy(() =>
   import("../../features/assistant/FloatingAiAssistant").then((m) => ({
@@ -18,6 +24,7 @@ const FloatingCalculator = lazy(() =>
 export function AppShell({ children }: { children: ReactNode }) {
   const { getMeta, isEnabled } = useFeatureConfig();
   const { t } = useI18n();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const brand = getMeta("brand");
   const brandName = t("brand.name", String(brand.display_name || "Finubria"));
   const tagline = t("brand.tagline", String(brand.tagline || "Your money. Your trust. Your control."));
@@ -40,14 +47,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span>
               {brandName} <span aria-hidden="true">·</span> {tagline}{" "}
               <span aria-hidden="true">·</span>{" "}
-              <a
-                className="footer-company-link"
-                href="https://docs.google.com/forms/d/e/1FAIpQLSfaZq2cz_gZ7JdQI-3QuQgtv4hUh8uQTVwh51BBMm1CdyoIXw/viewform?usp=publish-editor"
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                className="footer-company-link footer-feedback-btn"
+                onClick={() => setFeedbackOpen(true)}
               >
                 {t("footer.feedback", "Send feedback")}
-              </a>
+              </button>
             </span>
             <span>
               {copyrightParts.length > 1 ? (
@@ -73,6 +79,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       <Suspense fallback={null}>
         <FloatingCalculator />
         {isEnabled("ai_assistant") && <FloatingAiAssistant />}
+        {feedbackOpen && (
+          <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+        )}
       </Suspense>
     </div>
   );

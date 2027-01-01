@@ -216,7 +216,7 @@ DEFAULT_FEATURES = [
         "config": {
             "display_name": "Finubria AI",
             "fab_label": "AI Monitor",
-            "subtitle": "Live financial engine + investment monitor",
+            "subtitle": "Live Gemini AI model + investment monitor",
         },
     },
     {
@@ -260,7 +260,7 @@ DEFAULT_FEATURES = [
         "sort_order": 81,
         "config": {
             "display_name": "Identity & Address Verification (KYC)",
-            "min_completion_pct": 90,
+            "min_completion_pct": 80,
         },
     },
     {

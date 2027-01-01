@@ -368,11 +368,18 @@ def build_monitoring_insights(user) -> dict:
         )
 
     if not snap["profile_completion"]["is_complete"]:
+        missing_labels = [item["label"] for item in snap["profile_completion"].get("missing_fields", [])]
+        if missing_labels:
+            preview = ", ".join(missing_labels[:4])
+            extra = f" (+{len(missing_labels) - 4} more)" if len(missing_labels) > 4 else ""
+            missing_msg = f"Still missing: {preview}{extra}."
+        else:
+            missing_msg = "Finish the remaining details in your profile for stronger trust and accurate overview comparisons."
         alerts.append(
             {
                 "severity": "info",
                 "title": f"Profile {snap['profile_completion']['percentage']}% complete",
-                "message": "Finish your profile details and PAN verification for stronger trust and accurate overview comparisons.",
+                "message": missing_msg,
                 "action_label": "Complete profile",
                 "action_path": "/settings",
             }

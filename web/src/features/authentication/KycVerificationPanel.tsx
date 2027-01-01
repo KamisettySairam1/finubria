@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
 import { useSession } from "../../app/SessionContext";
+import { useUnsavedChanges } from "../../app/UnsavedChangesContext";
 import { useCustomAlert } from "../../components/ui/CustomAlertService";
 import { FormField } from "../../components/ui/FormField";
 import { apiRequest } from "../../shared/api";
@@ -185,6 +186,7 @@ export function KycVerificationPanel({
   const digilockerEnabled = isEnabled("digilocker", false);
   const digilockerMeta = getMeta("digilocker");
   const { showAlert } = useCustomAlert();
+  const unsaved = useUnsavedChanges();
   const [photoData, setPhotoData] = useState<{ dataUrl: string; mime: string } | null>(null);
   const [aadhaarImg, setAadhaarImg] = useState<{ dataUrl: string; mime: string } | null>(null);
   const [aadhaarNumber, setAadhaarNumber] = useState("");
@@ -334,6 +336,7 @@ export function KycVerificationPanel({
       setAadhaarNumber("");
       setAddress("");
       setHumanConfirmed(false);
+      unsaved?.clearDirty();
       await refresh();
       showAlert("Verification details encrypted and saved.");
     } catch (err) {
@@ -361,7 +364,7 @@ export function KycVerificationPanel({
         <div>
           <h2>Identity &amp; Address Verification (KYC)</h2>
           <p>
-            90% profile completion (including a clear selfie, PAN, ID document &amp; address) is required before posting or entering recovery agreements.
+            80% profile completion and a saved PAN number are required before posting or entering recovery agreements.
           </p>
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>

@@ -35,7 +35,8 @@ export function ExportButtons<T>({
       showAlert("No records available to export yet.", "warning");
       return;
     }
-    downloadPdf(title, columns, rows, subtitle);
+    downloadPdf(title, columns, rows, subtitle, filename);
+    showAlert(`Downloaded ${filename}.pdf (${rows.length} rows).`, "success");
   }
 
   const isEmpty = rows.length === 0;
@@ -54,7 +55,7 @@ export function ExportButtons<T>({
           ↓ CSV
         </button>
       </AppTooltip>
-      <AppTooltip content={isEmpty ? "No records available to download" : "Export / Print as PDF"} delayMs={500}>
+      <AppTooltip content={isEmpty ? "No records available to download" : "Download as PDF"} delayMs={500}>
         <button
           className="secondary-button ds-export-btn"
           type="button"

@@ -7,16 +7,10 @@
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#0f203d",
-  "theme_color": "#193c35",
+  "theme_color": "#0f203d",
   "lang": "en",
   "categories": ["finance", "productivity", "business"],
   "icons": [
-    {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
     {
       "src": "/icon-192.png",
       "sizes": "192x192",

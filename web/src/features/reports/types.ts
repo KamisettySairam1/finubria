@@ -15,6 +15,9 @@ export type FinancialSummary = {
   period?: SummaryPeriod;
   period_label?: string;
   period_months?: number;
+  selected_year?: number;
+  selected_month?: number;
+  available_years?: number[];
   annual_gross_income: string | null;
   monthly_take_home_income: string | null;
   estimated_monthly_surplus: string | null;

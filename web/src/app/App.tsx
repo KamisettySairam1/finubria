@@ -50,6 +50,12 @@ const RemindersPage = lazy(() =>
 const NotesPage = lazy(() =>
   import("../pages/NotesPage").then((m) => ({ default: m.NotesPage })),
 );
+const SplitPage = lazy(() =>
+  import("../pages/SplitPage").then((m) => ({ default: m.SplitPage })),
+);
+const AgreementsPage = lazy(() =>
+  import("../pages/AgreementsPage").then((m) => ({ default: m.AgreementsPage })),
+);
 const ReportsPage = lazy(() =>
   import("../pages/ReportsPage").then((m) => ({ default: m.ReportsPage })),
 );
@@ -170,6 +176,8 @@ function App() {
                         <Route path="/groups" element={<FeatureGate featureKey="groups"><GroupsPage /></FeatureGate>} />
                         <Route path="/reminders" element={<FeatureGate featureKey="reminders"><RemindersPage /></FeatureGate>} />
                         <Route path="/notes" element={<FeatureGate featureKey="notes"><NotesPage /></FeatureGate>} />
+                        <Route path="/split" element={<SplitPage />} />
+                        <Route path="/agreements" element={<AgreementsPage />} />
                         <Route path="/reports" element={<FeatureGate featureKey="reports"><ReportsPage /></FeatureGate>} />
                         <Route path="/blogs" element={<BlogsPage />} />
                         <Route path="/settings" element={<SettingsPage />} />

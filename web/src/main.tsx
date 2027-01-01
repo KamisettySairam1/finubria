@@ -10,6 +10,7 @@ import "./styles/fuse-layout.css";
 import "./styles/notes.css";
 import "./styles/mobile-nav.css";
 import "./styles/calm-polish.css";
+import "./styles/release-v2.css";
 
 // Recover automatically (once) when an open tab requests a lazy JS/CSS chunk
 // replaced by a newer deployment — prevents blank pages on old tabs/devices.

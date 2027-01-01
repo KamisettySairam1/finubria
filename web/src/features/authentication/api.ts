@@ -6,6 +6,7 @@ export type ProfileCompletion = {
   total_count: number;
   missing_fields: Array<{ key: string; label: string; weight: number }>;
   is_complete: boolean;
+  has_pan?: boolean;
   meets_action_threshold?: boolean;
   required_for_actions?: number;
 };

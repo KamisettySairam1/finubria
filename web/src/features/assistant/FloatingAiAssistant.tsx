@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
 import { useSession } from "../../app/SessionContext";
+import { MarkdownText } from "../../components/ui/MarkdownText";
 import { useModalScrollLock } from "../../components/ui/useModalScrollLock";
 import {
   askAssistant,
@@ -19,6 +20,37 @@ const quickPrompts = [
   "Interest on 100000 at 7 for 2 years",
   "Check pending approvals & reminders",
 ];
+
+function formatModelLabel(raw: string): string {
+  const val = (raw || "").trim();
+  if (!val) return "Finubria Model";
+  if (val.toLowerCase().startsWith("gemini")) {
+    const tag = val.split(":")[1];
+    return tag ? `Gemini (${tag})` : "Gemini";
+  }
+  if (val.toLowerCase().startsWith("openai")) {
+    const tag = val.split(":")[1];
+    return tag ? `OpenAI (${tag})` : "OpenAI";
+  }
+  return "Finubria Model";
+}
+
+function buildFollowUps(prompt: string): string[] {
+  const q = prompt.toLowerCase();
+  if (/net\s*position|worth|asset|liabilit/.test(q)) {
+    return ["How is my spending vs budgets?", "Monitor my investments"];
+  }
+  if (/budget|spend|expense|saving|income/.test(q)) {
+    return ["What is my net position?", "Check pending approvals & reminders"];
+  }
+  if (/interest|emi|loan|borrow|lent/.test(q)) {
+    return ["Check pending approvals & reminders", "What is my net position?"];
+  }
+  if (/invest|monitor|portfolio|score|health/.test(q)) {
+    return ["How is my spending vs budgets?", "Check pending approvals & reminders"];
+  }
+  return ["What is my net position?", "Monitor my investments"];
+}
 
 function buildThoughtSteps(prompt: string): string[] {
   const q = prompt.toLowerCase();
@@ -87,8 +119,9 @@ export function FloatingAiAssistant() {
   const aiMeta = getMeta("ai_assistant");
   const aiName = String(aiMeta.display_name || "Finubria AI");
   const aiFabLabel = String(aiMeta.fab_label || "AI Monitor");
-  const aiSubtitle = String(aiMeta.subtitle || "Live financial engine + investment monitor");
+  const aiSubtitle = String(aiMeta.subtitle || "Live Gemini AI model + investment monitor");
   const [open, setOpen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const [tab, setTab] = useState<"chat" | "monitor">("chat");
   const [insights, setInsights] = useState<AssistantInsights | null>(null);
   const [history, setHistory] = useState<AssistantMessageRecord[]>([]);
@@ -102,7 +135,10 @@ export function FloatingAiAssistant() {
   const typingTimerRef = useRef<number | null>(null);
   const runIdRef = useRef(0);
 
-  const closeAi = useCallback(() => setOpen(false), []);
+  const closeAi = useCallback(() => {
+    setOpen(false);
+    setFullscreen(false);
+  }, []);
   useModalScrollLock(open, closeAi);
 
   useEffect(() => {
@@ -274,7 +310,7 @@ export function FloatingAiAssistant() {
               onClick={closeAi}
             />
             <aside
-              className="ai-drawer"
+              className={`ai-drawer${fullscreen ? " is-fullscreen" : ""}`}
               role="dialog"
               aria-modal="true"
               aria-label={`${aiName} Assistant`}
@@ -284,19 +320,30 @@ export function FloatingAiAssistant() {
                   <h3>{aiName}</h3>
                   <p>
                     {insights?.llm_configured
-                      ? "Connected LLM + live investment monitor"
+                      ? "Gemini model + live investment monitor"
                       : aiSubtitle}
                   </p>
                 </div>
-                <button
-                  className="icon-close-button on-dark"
-                  type="button"
-                  onClick={closeAi}
-                  aria-label="Close AI assistant"
-                  title="Close"
-                >
-                  ×
-                </button>
+                <div className="ai-header-actions">
+                  <button
+                    className="icon-close-button on-dark ai-fullscreen-btn"
+                    type="button"
+                    onClick={() => setFullscreen((curr) => !curr)}
+                    aria-label={fullscreen ? "Exit full screen" : "Open full screen"}
+                    title={fullscreen ? "Exit full screen" : "Full screen"}
+                  >
+                    {fullscreen ? "⤡" : "⤢"}
+                  </button>
+                  <button
+                    className="icon-close-button on-dark"
+                    type="button"
+                    onClick={closeAi}
+                    aria-label="Close AI assistant"
+                    title="Close"
+                  >
+                    ×
+                  </button>
+                </div>
               </div>
 
               <div className="ai-tabs" role="tablist">
@@ -358,8 +405,8 @@ export function FloatingAiAssistant() {
                             </div>
                           )}
                           <div className="ai-msg assistant">
-                            {item.reply}
-                            <small>Engine: {item.engine}</small>
+                            <MarkdownText content={item.reply} />
+                            <small>Model: {formatModelLabel(item.engine)}</small>
                           </div>
                         </div>
                       );
@@ -405,9 +452,9 @@ export function FloatingAiAssistant() {
 
                         {pending.phase === "typing" ? (
                           <div className="ai-msg assistant is-typing" aria-live="polite">
-                            {pending.typedText}
+                            <MarkdownText content={pending.typedText} />
                             <span className="ai-typing-cursor" aria-hidden="true" />
-                            <small>Engine: {pending.engine}</small>
+                            <small>Model: {formatModelLabel(pending.engine)}</small>
                           </div>
                         ) : (
                           <div className="ai-msg assistant ai-typing-bubble" aria-label="Preparing response">
@@ -423,19 +470,23 @@ export function FloatingAiAssistant() {
                     )}
 
                     {error && <div className="inline-alert" role="alert">{error}</div>}
-                    <div className="ai-quick-prompts">
-                      {quickPrompts.map((prompt) => (
-                        <button
-                          className="ai-quick-chip"
-                          type="button"
-                          key={prompt}
-                          onClick={() => void submitQuestion(prompt)}
-                          disabled={sending}
-                        >
-                          {prompt}
-                        </button>
-                      ))}
-                    </div>
+                    {!sending && !pending && (
+                      <div className="ai-quick-prompts">
+                        {(history.length === 0
+                          ? quickPrompts.slice(0, 4)
+                          : buildFollowUps(history[history.length - 1].prompt).slice(0, 2)
+                        ).map((prompt) => (
+                          <button
+                            className="ai-quick-chip"
+                            type="button"
+                            key={prompt}
+                            onClick={() => void submitQuestion(prompt)}
+                          >
+                            {prompt}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <div ref={endRef} />
                   </div>
 

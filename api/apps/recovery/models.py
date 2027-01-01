@@ -224,3 +224,37 @@ class RecoveryAuditEvent(models.Model):
     class Meta:
         db_table = "recovery_audit_event"
         ordering = ["created_at"]
+
+
+class RecoveryAgentReview(models.Model):
+    """Peer ratings & feedback for Recovery Agents (1-5 stars)."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    agent_profile = models.ForeignKey(
+        RecoveryAgentProfile,
+        on_delete=models.CASCADE,
+        related_name="reviews",
+    )
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="given_recovery_reviews",
+    )
+    rating = models.PositiveSmallIntegerField()
+    feedback = models.TextField(max_length=1000, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "recovery_agent_review"
+        ordering = ["-updated_at"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(rating__gte=1) & Q(rating__lte=5),
+                name="recovery_review_rating_range",
+            ),
+            models.UniqueConstraint(
+                fields=["agent_profile", "reviewer"],
+                name="recovery_review_unique_pair",
+            ),
+        ]

@@ -218,14 +218,17 @@ def compute_profile_completion(user) -> dict:
         else:
             missing_fields.append({"key": key, "label": label, "weight": weight})
 
-    required_pct = getattr(settings, "PROFILE_ACTION_MIN_COMPLETION", 90)
+    required_pct = getattr(settings, "PROFILE_ACTION_MIN_COMPLETION", 80)
+    has_pan = bool(getattr(user, "pan_encrypted", ""))
+    meets_threshold = completed_weight >= required_pct and has_pan
     return {
         "percentage": completed_weight,
         "completed_count": completed_count,
         "total_count": len(PROFILE_COMPLETION_FIELDS),
         "missing_fields": missing_fields,
         "is_complete": completed_weight == 100,
-        "meets_action_threshold": completed_weight >= required_pct,
+        "has_pan": has_pan,
+        "meets_action_threshold": meets_threshold,
         "required_for_actions": required_pct,
     }
 
@@ -233,12 +236,17 @@ def compute_profile_completion(user) -> dict:
 def enforce_profile_completion_for_action(user, action_label: str = "this action") -> None:
     completion = compute_profile_completion(user)
     required = completion["required_for_actions"]
-    if completion["percentage"] < required:
-        missing = ", ".join(item["label"] for item in completion["missing_fields"][:4])
+    has_pan = completion.get("has_pan", False)
+    if completion["percentage"] < required or not has_pan:
+        reasons = []
+        if completion["percentage"] < required:
+            missing = ", ".join(item["label"] for item in completion["missing_fields"][:4])
+            reasons.append(f"at least {required}% profile completion (currently {completion['percentage']}%)")
+            if missing:
+                reasons.append(f"missing: {missing}")
+        if not has_pan:
+            reasons.append("PAN number saved in Profile")
         raise PermissionDenied(
-            detail=(
-                f"Complete at least {required}% of your profile before {action_label} "
-                f"(currently {completion['percentage']}%). Missing: {missing}."
-            ),
+            detail=f"Please complete {' and '.join(reasons)} before {action_label}.",
             code="profile_incomplete",
         )

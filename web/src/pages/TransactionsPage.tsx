@@ -725,7 +725,7 @@ export function TransactionsPage() {
                 />
               )}
               <span className="password-guidance" style={{ marginTop: 2 }}>
-                Stored encrypted in Finubria (max 2.5 MB, JPEG/PNG/WebP) — safe across restarts and ready for future cloud storage.
+                Stored securely and encrypted in Finubria (max 2.5 MB, JPEG/PNG/WebP).
               </span>
             </div>
           </FormPanel>

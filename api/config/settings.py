@@ -67,7 +67,7 @@ DIGILOCKER_CLIENT_ID = os.getenv("DIGILOCKER_CLIENT_ID", "").strip()
 DIGILOCKER_CLIENT_SECRET = os.getenv("DIGILOCKER_CLIENT_SECRET", "").strip()
 DIGILOCKER_REDIRECT_URI = os.getenv("DIGILOCKER_REDIRECT_URI", "").strip()
 PROFILE_ACTION_MIN_COMPLETION = max(
-    0, min(100, int(os.getenv("PROFILE_ACTION_MIN_COMPLETION", "90")))
+    0, min(100, int(os.getenv("PROFILE_ACTION_MIN_COMPLETION", "80")))
 )
 
 DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() in {"1", "true", "yes"}
@@ -144,6 +144,8 @@ INSTALLED_APPS = [
     "apps.subscriptions.apps.SubscriptionsConfig",
     "apps.blogs.apps.BlogsConfig",
     "apps.notes.apps.NotesConfig",
+    "apps.splits.apps.SplitsConfig",
+    "apps.agreements.apps.AgreementsConfig",
 ]
 
 MIDDLEWARE = [

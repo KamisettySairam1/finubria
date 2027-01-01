@@ -271,17 +271,39 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
     const onSubmit = (event: Event) => {
       const form = event.target as HTMLFormElement | null;
       if (!form || form !== dirtyFormRef.current) return;
-      // If user clicked the form's own Save button (not from dialog), clear dirty after checking no errors
+      // If user clicked the form's own Save button (not from dialog), wait for async save
+      // to settle (submit button disabled -> re-enabled) instead of giving up at 280ms!
       if (pendingActionRef.current) return;
-      window.setTimeout(() => {
-        if (dirtyFormRef.current !== form) return;
-        if (!form.isConnected || !formHasError(form)) {
-          const submitBtn = form.querySelector<HTMLButtonElement>("button[type='submit']");
-          if (!submitBtn?.disabled) {
+      let ticks = 0;
+      let sawBusy = false;
+      const maxTicks = 50; // ~10s max wait for slow mobile / Supabase saves
+      const poll = window.setInterval(() => {
+        ticks += 1;
+        if (dirtyFormRef.current !== form) {
+          window.clearInterval(poll);
+          return;
+        }
+        if (!form.isConnected) {
+          window.clearInterval(poll);
+          clearDirty(true);
+          return;
+        }
+        const submitBtn = form.querySelector<HTMLButtonElement>("button[type='submit']");
+        const busy = Boolean(submitBtn?.disabled);
+        if (busy) {
+          sawBusy = true;
+        }
+        if (ticks >= 2 && !busy && (sawBusy || ticks >= 4)) {
+          window.clearInterval(poll);
+          if (!formHasError(form)) {
             clearDirty(true);
           }
+          return;
         }
-      }, 280);
+        if (ticks >= maxTicks) {
+          window.clearInterval(poll);
+        }
+      }, 200);
     };
 
     const onDocumentClick = (event: MouseEvent) => {

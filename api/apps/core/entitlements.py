@@ -26,7 +26,7 @@ DEFAULT_FREE_ENTITLEMENTS = {
         "max_devices": getattr(settings, "SESSION_MAX_DEVICES", 2),
         "session_max_age_days": getattr(settings, "SESSION_MAX_AGE_DAYS", 3),
         "profile_completion_for_actions": getattr(
-            settings, "PROFILE_ACTION_MIN_COMPLETION", 90
+            settings, "PROFILE_ACTION_MIN_COMPLETION", 80
         ),
     },
 }
@@ -39,7 +39,7 @@ def get_user_entitlements(_user) -> dict:
             "max_devices": getattr(settings, "SESSION_MAX_DEVICES", 2),
             "session_max_age_days": getattr(settings, "SESSION_MAX_AGE_DAYS", 3),
             "profile_completion_for_actions": getattr(
-                settings, "PROFILE_ACTION_MIN_COMPLETION", 90
+                settings, "PROFILE_ACTION_MIN_COMPLETION", 80
             ),
         },
     }

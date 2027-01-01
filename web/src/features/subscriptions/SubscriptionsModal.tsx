@@ -147,7 +147,7 @@ export function SubscriptionsModal({ open, onClose }: Props) {
                         <span>
                           {plan.max_groups === 0
                             ? "Unlimited groups"
-                            : `${plan.max_groups} groups (future)`}
+                            : `Up to ${plan.max_groups} groups`}
                         </span>
                         <span>
                           {plan.ai_queries_per_hour === 0

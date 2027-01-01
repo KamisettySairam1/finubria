@@ -65,6 +65,8 @@ class MarketplacePostSerializer(serializers.ModelSerializer):
     dislikes_count = serializers.SerializerMethodField()
     comments_count = serializers.SerializerMethodField()
     user_reaction = serializers.SerializerMethodField()
+    has_media = serializers.SerializerMethodField()
+    media_data = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     class Meta:
         model = MarketplacePost
@@ -77,6 +79,11 @@ class MarketplacePostSerializer(serializers.ModelSerializer):
             "dislikes_count",
             "comments_count",
             "user_reaction",
+            "has_media",
+            "media_name",
+            "media_mime",
+            "media_size",
+            "media_data",
             "record_id",
             "version_number",
             "is_latest_version",
@@ -156,6 +163,31 @@ class MarketplacePostSerializer(serializers.ModelSerializer):
     def get_is_author(self, post):
         request = self.context.get("request")
         return bool(request and request.user.is_authenticated and post.author_id == request.user.id)
+
+    def get_has_media(self, post):
+        return bool(post.media_data_encrypted)
+
+    def validate_media_data(self, value):
+        data = (value or "").strip()
+        if not data:
+            return ""
+        if not data.startswith("data:"):
+            raise serializers.ValidationError("Invalid media payload.")
+        if len(data) > 4_200_000:
+            raise serializers.ValidationError("Media file is too large (max 3 MB).")
+        return data
+
+    def create(self, validated_data):
+        media_data = validated_data.pop("media_data", "")
+        if media_data:
+            validated_data["media_data_encrypted"] = encrypt_text(media_data)
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        media_data = validated_data.pop("media_data", None)
+        if media_data is not None and media_data:
+            validated_data["media_data_encrypted"] = encrypt_text(media_data)
+        return super().update(instance, validated_data)
 
     def validate_post_type(self, value):
         cleaned = (value or "general").strip()

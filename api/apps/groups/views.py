@@ -1,12 +1,17 @@
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Count, DecimalField, OuterRef, Prefetch, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
-from rest_framework import permissions, viewsets
+from django.shortcuts import get_object_or_404
+from rest_framework import permissions, status, viewsets
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.core.audit import audit_snapshot
+from apps.core.encryption import decrypt_text, encrypt_text
 from apps.core.lifecycle import versioned_queryset
 from apps.core.versioning import (
     clone_version_row,
@@ -14,8 +19,20 @@ from apps.core.versioning import (
     soft_delete_record,
     update_version,
 )
-from .models import FinancialGroup, GroupAuditEvent, GroupContribution, GroupMember
+from apps.notifications.services import create_notification
+from .models import FinancialGroup, GroupAuditEvent, GroupContribution, GroupMember, GroupMessage
 from .serializers import GroupContributionSerializer, GroupSerializer
+
+ALLOWED_ATTACHMENT_MIMES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "application/pdf",
+    "text/plain",
+    "text/csv",
+}
+MAX_ATTACHMENT_DATA_LEN = 4_200_000  # ~3 MB raw file as base64 data URL
 
 
 class GroupViewSet(viewsets.ModelViewSet):
@@ -234,3 +251,137 @@ class GroupContributionViewSet(viewsets.ModelViewSet):
             raise PermissionDenied(
                 "Only the contributor or group owner can update this contribution."
             )
+
+
+def _ensure_group_member(group: FinancialGroup, user):
+    is_owner = group.owner_id == user.id
+    is_member = GroupMember.objects.filter(
+        group=group,
+        user=user,
+        is_active=True,
+        is_current=True,
+        is_deleted=False,
+    ).exists()
+    if not (is_owner or is_member):
+        raise PermissionDenied("You are not a member of this group.")
+
+
+def _serialize_group_msg(msg: GroupMessage, current_user):
+    return {
+        "id": str(msg.id),
+        "group_id": str(msg.group_id),
+        "sender_username": msg.sender.username,
+        "sender_display_name": (msg.sender.get_full_name() or msg.sender.username).strip(),
+        "sender_avatar_url": msg.sender.avatar_url or "",
+        "is_mine": msg.sender_id == current_user.id,
+        "text": decrypt_text(msg.body_encrypted) if msg.body_encrypted else "",
+        "has_attachment": bool(msg.attachment_data_encrypted),
+        "attachment_name": msg.attachment_name,
+        "attachment_mime": msg.attachment_mime,
+        "attachment_size": msg.attachment_size,
+        "created_at": msg.created_at.isoformat(),
+    }
+
+
+class GroupMessagesView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, group_id):
+        group = get_object_or_404(FinancialGroup, id=group_id, is_deleted=False)
+        _ensure_group_member(group, request.user)
+        msgs = GroupMessage.objects.filter(group=group).select_related("sender").order_by("created_at")[:200]
+        return Response([_serialize_group_msg(m, request.user) for m in msgs])
+
+    def post(self, request, group_id):
+        group = get_object_or_404(FinancialGroup, id=group_id, is_deleted=False)
+        _ensure_group_member(group, request.user)
+        text = (request.data.get("body") or request.data.get("text") or "").strip()[:3000]
+        att_data = (request.data.get("attachment_data") or "").strip()
+        att_mime = (request.data.get("attachment_mime") or "").strip().lower()
+        att_name = (request.data.get("attachment_name") or "").strip()[:180]
+        att_size = int(request.data.get("attachment_size") or 0) if str(request.data.get("attachment_size") or "").isdigit() else 0
+
+        if not text and not att_data:
+            return Response({"detail": "Write a message or attach a file."}, status=status.HTTP_400_BAD_REQUEST)
+        if att_data:
+            if att_mime not in ALLOWED_ATTACHMENT_MIMES or not att_data.startswith("data:"):
+                return Response({"detail": "Unsupported file type. Upload JPEG, PNG, WebP, GIF, PDF, CSV, or TXT."}, status=status.HTTP_400_BAD_REQUEST)
+            if len(att_data) > MAX_ATTACHMENT_DATA_LEN:
+                return Response({"detail": "File is too large (max 3 MB)."}, status=status.HTTP_400_BAD_REQUEST)
+
+        msg = GroupMessage.objects.create(
+            group=group,
+            sender=request.user,
+            body_encrypted=encrypt_text(text) if text else "",
+            attachment_name=att_name or ("attachment" if att_data else ""),
+            attachment_mime=att_mime if att_data else "",
+            attachment_size=att_size if att_data else 0,
+            attachment_data_encrypted=encrypt_text(att_data) if att_data else "",
+        )
+        return Response(_serialize_group_msg(msg, request.user), status=status.HTTP_201_CREATED)
+
+
+class GroupMessageAttachmentView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, group_id, message_id):
+        group = get_object_or_404(FinancialGroup, id=group_id, is_deleted=False)
+        _ensure_group_member(group, request.user)
+        msg = get_object_or_404(GroupMessage, id=message_id, group=group)
+        if not msg.attachment_data_encrypted:
+            return Response({"detail": "No attachment on this message."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(
+            {
+                "name": msg.attachment_name,
+                "mime": msg.attachment_mime,
+                "size": msg.attachment_size,
+                "data_url": decrypt_text(msg.attachment_data_encrypted),
+            }
+        )
+
+
+class GroupInviteMemberView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, group_id):
+        group = get_object_or_404(FinancialGroup, id=group_id, is_deleted=False)
+        _ensure_group_member(group, request.user)
+        username = (request.data.get("username") or "").strip().lstrip("@")
+        if not username:
+            return Response({"detail": "Enter a Finubria username to invite."}, status=status.HTTP_400_BAD_REQUEST)
+        target = get_user_model().objects.filter(
+            username__iexact=username,
+            is_active=True,
+            is_deleted=False,
+        ).first()
+        if not target:
+            return Response({"detail": "No active Finubria user found with that username."}, status=status.HTTP_404_NOT_FOUND)
+        if GroupMember.objects.filter(group=group, user=target, is_active=True, is_current=True, is_deleted=False).exists():
+            return Response({"detail": f"@{target.username} is already in this group."}, status=status.HTTP_400_BAD_REQUEST)
+        member = GroupMember.objects.create(
+            group=group,
+            user=target,
+            display_name=(target.get_full_name() or target.username).strip(),
+            role=GroupMember.Role.MEMBER,
+            is_active=True,
+            is_current=True,
+            is_deleted=False,
+        )
+        create_notification(
+            target,
+            kind="group",
+            title=f"Added to group: {group.name}",
+            message=f"@{request.user.username} added you to the group '{group.name}'.",
+            action_path="/groups",
+            entity_type="group",
+            entity_display_id=str(group.id)[:8],
+        )
+        return Response(
+            {
+                "id": str(member.id),
+                "username": target.username,
+                "display_name": member.display_name,
+                "detail": f"@{target.username} joined {group.name}!",
+            },
+            status=status.HTTP_201_CREATED,
+        )

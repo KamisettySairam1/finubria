@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { MediaPreviewModal, type PreviewMediaItem } from "../components/ui/MediaPreviewModal";
 import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
@@ -14,6 +15,7 @@ import {
   createPost,
   deletePost,
   deletePostComment,
+  fetchPostMedia,
   getMyPortfolio,
   getPublicPortfolio,
   listConversations,
@@ -86,6 +88,9 @@ export function CommunityPage() {
   const [riskLevel, setRiskLevel] = useState<RiskLevel>("low");
   const [tagsText, setTagsText] = useState("");
   const [highlightsText, setHighlightsText] = useState("");
+  const [postMedia, setPostMedia] = useState<{ name: string; mime: string; size: number; dataUrl: string } | null>(null);
+  const [mediaCache, setMediaCache] = useState<Record<string, string>>({});
+  const [previewMedia, setPreviewMedia] = useState<PreviewMediaItem | null>(null);
 
   const [portfolio, setPortfolio] = useState<PortfolioProfile | null>(null);
   const [specialtiesText, setSpecialtiesText] = useState("");
@@ -254,6 +259,45 @@ export function CommunityPage() {
     return () => controller.abort();
   }, [activeConv?.id]);
 
+  async function handlePickPostMedia(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      showAlert("Max photo/PDF size is 3 MB.", "warning");
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setPostMedia({
+        name: file.name,
+        mime: file.type || "image/jpeg",
+        size: file.size,
+        dataUrl: String(reader.result || ""),
+      });
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function handleOpenPostMedia(post: MarketplacePost) {
+    if (!post.has_media) return;
+    try {
+      let dataUrl = mediaCache[post.id];
+      let mime = post.media_mime || "image/jpeg";
+      let name = post.media_name || "post-media";
+      if (!dataUrl) {
+        const res = await fetchPostMedia(post.id);
+        dataUrl = res.data_url;
+        mime = res.mime;
+        name = res.name;
+        setMediaCache((curr) => ({ ...curr, [post.id]: dataUrl }));
+      }
+      setPreviewMedia({ name, mime, dataUrl });
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not load post media.", "error");
+    }
+  }
+
   async function handleCreatePost(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
@@ -274,9 +318,18 @@ export function CommunityPage() {
             .split("\n")
             .map((h) => h.trim())
             .filter(Boolean),
+          ...(postMedia
+            ? {
+                media_data: postMedia.dataUrl,
+                media_name: postMedia.name,
+                media_mime: postMedia.mime,
+                media_size: postMedia.size,
+              }
+            : {}),
         },
         csrfToken,
       );
+      setPostMedia(null);
       setPosts((current) => [created, ...current]);
       setTitle("");
       setSummary("");
@@ -560,6 +613,27 @@ export function CommunityPage() {
                   }}
                 />
               </div>
+              <div className="form-field" style={{ gridColumn: "1 / -1" }}>
+                <label htmlFor="post-media-input">Photo or PDF attachment (optional, max 3 MB)</label>
+                <input
+                  id="post-media-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+                  onChange={(e) => void handlePickPostMedia(e)}
+                />
+                {postMedia && (
+                  <div className="feed-composer-preview">
+                    {postMedia.mime.startsWith("image/") ? (
+                      <img src={postMedia.dataUrl} alt={postMedia.name} />
+                    ) : (
+                      <span>📄 {postMedia.name}</span>
+                    )}
+                    <button type="button" className="text-link" onClick={() => setPostMedia(null)}>
+                      Remove
+                    </button>
+                  </div>
+                )}
+              </div>
             </FormPanel>
           )}
 
@@ -623,6 +697,23 @@ export function CommunityPage() {
                     <span className="encryption-badge">🔒 Encrypted</span>
                   </div>
                   <h3>{post.title}</h3>
+                  {post.has_media && (
+                    <button
+                      type="button"
+                      className="feed-media-trigger"
+                      onClick={() => void handleOpenPostMedia(post)}
+                    >
+                      <span aria-hidden="true">
+                        {post.media_mime?.startsWith("image/") ? "🖼️" : "📄"}
+                      </span>
+                      <span>
+                        {post.media_mime?.startsWith("image/")
+                          ? `View photo: ${post.media_name || "Attachment"}`
+                          : `Preview PDF: ${post.media_name || "Document"}`}
+                      </span>
+                      <span className="feed-media-cta">Preview ↗</span>
+                    </button>
+                  )}
                   <p>{post.summary || post.description}</p>
                   <div className="post-stats">
                     {post.amount && (
@@ -976,6 +1067,7 @@ export function CommunityPage() {
           </div>
         </div>
       )}
+      <MediaPreviewModal media={previewMedia} onClose={() => setPreviewMedia(null)} />
     </>
   );
 }

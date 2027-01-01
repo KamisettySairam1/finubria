@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
@@ -65,15 +66,32 @@ type AgentProfile = {
   is_available: boolean;
   is_verified: boolean;
   completed_cases: number;
+  avg_rating?: number;
+  review_count?: number;
+};
+
+type AgentReview = {
+  id: string;
+  reviewer_username: string;
+  reviewer_display_name: string;
+  rating: number;
+  feedback: string;
+  updated_at: string;
 };
 
 export function RecoveryPage() {
   const { csrfToken, user } = useSession();
   const { getMeta } = useFeatureConfig();
   const meta = getMeta("recovery");
-  const kycMinPct = Number(getMeta("kyc_verification").min_completion_pct) || 90;
+  const kycMinPct = user?.profile_completion?.required_for_actions ?? 80;
   const { showAlert } = useCustomAlert();
-  const [tab, setTab] = useState<"requests" | "agreements" | "agent">("requests");
+  const [tab, setTab] = useState<"agents" | "requests" | "agreements" | "agent">("agents");
+  const [agents, setAgents] = useState<AgentProfile[]>([]);
+  const [reviewTarget, setReviewTarget] = useState<AgentProfile | null>(null);
+  const [reviewsList, setReviewsList] = useState<AgentReview[]>([]);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewFeedback, setReviewFeedback] = useState("");
+  const [savingReview, setSavingReview] = useState(false);
   const [requests, setRequests] = useState<RecoveryRequest[]>([]);
   const [agreements, setAgreements] = useState<RecoveryAgreement[]>([]);
   const [agentProfile, setAgentProfile] = useState<AgentProfile | null>(null);
@@ -102,14 +120,16 @@ export function RecoveryPage() {
     setLoading(true);
     setError(null);
     try {
-      const [reqs, agrs, prof] = await Promise.all([
+      const [reqs, agrs, prof, dir] = await Promise.all([
         apiRequest<RecoveryRequest[]>("/recovery/requests/", { signal }),
         apiRequest<RecoveryAgreement[]>("/recovery/agreements/", { signal }),
         apiRequest<AgentProfile>("/recovery/agent-profile/", { signal }),
+        apiRequest<AgentProfile[]>("/recovery/agents/", { signal }),
       ]);
       setRequests(reqs);
       setAgreements(agrs);
       setAgentProfile(prof);
+      setAgents(dir);
     } catch (err) {
       if (!signal?.aborted) {
         setError(err instanceof Error ? err.message : "Could not load recovery module.");
@@ -252,18 +272,19 @@ export function RecoveryPage() {
         )}
       </section>
 
-      {completionPct < kycMinPct && (
+      {(completionPct < kycMinPct || !user?.profile_completion?.has_pan) && (
         <div className="disclaimer-banner" role="note">
-          <strong>Strict KYC gate:</strong> Posting a recovery request or entering an agreement requires at least <strong>{kycMinPct}% profile completion</strong> (currently <strong>{completionPct}%</strong>). Complete your photo, PAN, Aadhaar front proof &amp; address in Account settings.
+          <strong>Profile requirement:</strong> Posting a recovery request or entering an agreement requires at least <strong>{kycMinPct}% profile completion</strong> (currently <strong>{completionPct}%</strong>) and a <strong>saved PAN number</strong> in Account settings.
         </div>
       )}
 
       <nav className="finance-section-tabs" aria-label="Recovery sections" role="tablist">
         {(
           [
+            { id: "agents", label: `Recovery Agents (${agents.length})` },
             { id: "requests", label: `Open Requests (${requests.length})` },
             { id: "agreements", label: `Agreements & Tracking (${agreements.length})` },
-            { id: "agent", label: "My Agent Profile" },
+            { id: "agent", label: "My Agent Role" },
           ] as const
         ).map((item) => (
           <button
@@ -280,6 +301,59 @@ export function RecoveryPage() {
       </nav>
 
       <PageStatus loading={loading} error={error} onRetry={() => void loadAll()} />
+
+      {!loading && !error && tab === "agents" && (
+        <div className="post-grid">
+          {agents.length === 0 ? (
+            <section className="panel table-empty-state">
+              <strong>No recovery agents listed yet</strong>
+              <p>Register in "My Agent Role" to offer your support and earn ratings from members.</p>
+            </section>
+          ) : (
+            agents
+              .slice()
+              .sort((a, b) => (b.avg_rating ?? 0) - (a.avg_rating ?? 0) || b.completed_cases - a.completed_cases)
+              .map((ag) => (
+                <article className="post-card" key={ag.id}>
+                  <div className="post-card-top">
+                    <span className="display-id-pill">{ag.display_id}</span>
+                    <span className="status-pill status-approved">
+                      ★ {Number(ag.avg_rating ?? 0).toFixed(1)} ({ag.review_count ?? 0})
+                    </span>
+                  </div>
+                  <h3>{ag.display_name}</h3>
+                  <p className="approval-meta" style={{ margin: "2px 0 6px" }}>
+                    @{ag.username} · {ag.service_regions || "Remote / All regions"} · {ag.experience_years} yr exp
+                  </p>
+                  {ag.headline && <p style={{ fontWeight: 600, margin: "0 0 6px" }}>{ag.headline}</p>}
+                  {ag.bio && <p style={{ margin: "0 0 10px", fontSize: 13 }}>{ag.bio}</p>}
+                  <p className="approval-meta" style={{ margin: "0 0 12px" }}>
+                    Completed cases: <strong>{ag.completed_cases}</strong> · Default fee: <strong>{ag.default_commission_percent}%</strong>
+                  </p>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {ag.username !== user?.username && (
+                      <Link className="primary-button" to={`/messages?to=${encodeURIComponent(ag.username)}`}>
+                        Contact agent
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => {
+                        setReviewTarget(ag);
+                        setReviewRating(5);
+                        setReviewFeedback("");
+                        void apiRequest<AgentReview[]>(`/recovery/agents/${ag.id}/reviews/`).then(setReviewsList, () => setReviewsList([]));
+                      }}
+                    >
+                      {ag.username === user?.username ? "View reviews" : "Rate & review"}
+                    </button>
+                  </div>
+                </article>
+              ))
+          )}
+        </div>
+      )}
 
       {!loading && !error && tab === "requests" && (
         <>
@@ -561,6 +635,97 @@ export function RecoveryPage() {
                 <button className="primary-button" type="submit" disabled={submitting}>Send proposal</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {reviewTarget && (
+        <div
+          className="ds-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Reviews for ${reviewTarget.display_name}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setReviewTarget(null);
+          }}
+        >
+          <div className="ds-modal">
+            <div className="ds-modal-header">
+              <h2>{reviewTarget.display_name} — Ratings &amp; Feedback</h2>
+              <button className="icon-close-button" type="button" onClick={() => setReviewTarget(null)} aria-label="Close">
+                ×
+              </button>
+            </div>
+            <div className="ds-modal-body" style={{ display: "grid", gap: 14 }}>
+              {reviewTarget.username !== user?.username && (
+                <form
+                  data-ignore-unsaved="true"
+                  style={{ display: "grid", gap: 10 }}
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setSavingReview(true);
+                    try {
+                      await apiRequest(`/recovery/agents/${reviewTarget.id}/reviews/`, {
+                        method: "POST",
+                        csrfToken,
+                        body: { rating: reviewRating, feedback: reviewFeedback.trim() },
+                      });
+                      const [updatedReviews, dir] = await Promise.all([
+                        apiRequest<AgentReview[]>(`/recovery/agents/${reviewTarget.id}/reviews/`),
+                        apiRequest<AgentProfile[]>("/recovery/agents/"),
+                      ]);
+                      setReviewsList(updatedReviews);
+                      setAgents(dir);
+                      setReviewFeedback("");
+                      showAlert("Thank you! Your rating and feedback were saved.", "success");
+                    } catch (err) {
+                      showAlert(err instanceof Error ? err.message : "Could not save review.", "error");
+                    } finally {
+                      setSavingReview(false);
+                    }
+                  }}
+                >
+                  <label className="form-field">
+                    <span>Rating</span>
+                    <select value={reviewRating} onChange={(e) => setReviewRating(Number(e.target.value))}>
+                      <option value={5}>★★★★★ (5 — Excellent)</option>
+                      <option value={4}>★★★★☆ (4 — Good)</option>
+                      <option value={3}>★★★☆☆ (3 — Average)</option>
+                      <option value={2}>★★☆☆☆ (2 — Poor)</option>
+                      <option value={1}>★☆☆☆☆ (1 — Not recommended)</option>
+                    </select>
+                  </label>
+                  <label className="form-field">
+                    <span>Feedback</span>
+                    <textarea
+                      rows={3}
+                      placeholder="How did this recovery agent support you?"
+                      value={reviewFeedback}
+                      onChange={(e) => setReviewFeedback(e.target.value)}
+                    />
+                  </label>
+                  <button type="submit" className="primary-button" disabled={savingReview}>
+                    {savingReview ? "Saving…" : "Submit rating"}
+                  </button>
+                </form>
+              )}
+
+              <div style={{ display: "grid", gap: 8 }}>
+                <strong style={{ fontSize: 13 }}>Recent reviews ({reviewsList.length})</strong>
+                {reviewsList.length === 0 ? (
+                  <p className="approval-meta">No reviews yet.</p>
+                ) : (
+                  reviewsList.map((rev) => (
+                    <div key={rev.id} className="wa-lookup-card is-ok" style={{ background: "transparent" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                        <strong>{rev.reviewer_display_name}</strong>
+                        <span>{"★".repeat(rev.rating)}</span>
+                      </div>
+                      {rev.feedback && <p style={{ margin: "4px 0 0", fontSize: 13 }}>{rev.feedback}</p>}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
         </div>
       )}

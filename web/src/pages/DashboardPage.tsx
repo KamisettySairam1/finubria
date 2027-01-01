@@ -114,7 +114,16 @@ export function DashboardPage() {
     hourNow < 12 ? "Good morning" : hourNow < 17 ? "Good afternoon" : "Good evening";
   const firstName = (user?.display_name || "there").split(/\s+/)[0];
 
+  const nowLocal = new Date();
+  const currentYearLocal = nowLocal.getFullYear();
+  const availableYears = [2026, currentYearLocal, currentYearLocal + 1].filter(
+    (y, idx, arr) => arr.indexOf(y) === idx && y >= 2026,
+  ).sort((a, b) => a - b);
+  if (!availableYears.includes(2028)) availableYears.push(2028);
+
   const [period, setPeriod] = useState<SummaryPeriod>("month");
+  const [selectedYear, setSelectedYear] = useState<number>(currentYearLocal);
+  const [selectedMonth, setSelectedMonth] = useState<number>(nowLocal.getMonth() + 1);
   const [summary, setSummary] = useState<FinancialSummary | null>(null);
   const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -140,7 +149,13 @@ export function DashboardPage() {
   useModalScrollLock(extraIncomeOpen, closeExtraIncome);
 
   const load = useCallback(
-    async (targetPeriod: SummaryPeriod, signal?: AbortSignal, silent = false) => {
+    async (
+      targetPeriod: SummaryPeriod,
+      targetYear: number,
+      targetMonth: number,
+      signal?: AbortSignal,
+      silent = false,
+    ) => {
       if (silent) {
         setRefreshing(true);
       } else {
@@ -149,7 +164,7 @@ export function DashboardPage() {
       setError(null);
       try {
         const [financialSummary, transactionRecords] = await Promise.all([
-          getFinancialSummary(signal, targetPeriod),
+          getFinancialSummary(signal, targetPeriod, targetYear, targetMonth),
           listTransactions(signal),
         ]);
         setSummary(financialSummary);
@@ -172,14 +187,18 @@ export function DashboardPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void load(period, controller.signal, summary !== null);
+    void load(period, selectedYear, selectedMonth, controller.signal, summary !== null);
     return () => controller.abort();
-  }, [period, load]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period, selectedYear, selectedMonth, load]);
 
   useEffect(() => {
     const onSync = () => {
       if (document.visibilityState !== "visible") return;
-      void Promise.all([getFinancialSummary(undefined, period), listTransactions()]).then(
+      void Promise.all([
+        getFinancialSummary(undefined, period, selectedYear, selectedMonth),
+        listTransactions(),
+      ]).then(
         ([financialSummary, transactionRecords]) => {
           setSummary((curr) =>
             curr && JSON.stringify(curr) === JSON.stringify(financialSummary)
@@ -201,7 +220,7 @@ export function DashboardPage() {
     return () => {
       window.removeEventListener("app:sync-tick", onSync);
     };
-  }, [period]);
+  }, [period, selectedYear, selectedMonth]);
 
   async function handleSaveExtraIncome(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -228,7 +247,7 @@ export function DashboardPage() {
       );
       showAlert("Extra income added successfully.", "success");
       closeExtraIncome();
-      await load(period, undefined, true);
+      await load(period, selectedYear, selectedMonth, undefined, true);
     } catch (requestError) {
       showAlert(
         requestError instanceof Error ? requestError.message : "Could not save extra income.",
@@ -239,15 +258,22 @@ export function DashboardPage() {
     }
   }
 
-  const today = new Date();
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const fallbackLabel =
     period === "year"
-      ? `${today.getFullYear()} YTD (${today.getMonth() + 1} mo)`
-      : `${monthNames[today.getMonth()]} ${today.getFullYear()}`;
+      ? selectedYear === currentYearLocal
+        ? `${selectedYear} YTD (${nowLocal.getMonth() + 1} mo)`
+        : `${selectedYear}`
+      : `${monthNames[selectedMonth - 1]} ${selectedYear}`;
   const isYear = period === "year";
-  const periodLabel = summary?.period_label || fallbackLabel;
-  const periodMonths = summary?.period_months ?? (isYear ? today.getMonth() + 1 : 1);
+  const periodLabel =
+    summary &&
+    summary.period === period &&
+    (summary.selected_year === undefined || summary.selected_year === selectedYear) &&
+    (isYear || summary.selected_month === undefined || summary.selected_month === selectedMonth)
+      ? summary.period_label || fallbackLabel
+      : fallbackLabel;
+  const periodMonths = summary?.period_months ?? (isYear ? (selectedYear === currentYearLocal ? nowLocal.getMonth() + 1 : 12) : 1);
 
   const baseMonthlyNum = Number(summary?.base_monthly_income ?? summary?.monthly_take_home_income ?? 0);
   const basePeriodNum = Number(
@@ -301,12 +327,9 @@ export function DashboardPage() {
           <strong>{greetingPrefix}, {firstName}</strong>
           <span>{periodLabel} · Calm snapshot of your income, spend &amp; everyday tools.</span>
         </div>
-        <Link className="ov-greeting-pill" to="/settings">
-          Preferences <span aria-hidden="true">↗</span>
-        </Link>
       </section>
 
-      {/* 1. Compact Header Row + Period Switcher (minimal text, max room for numbers) */}
+      {/* 1. Compact Header Row + Period & Calendar Switcher */}
       <section className="overview-header ov-top-bar">
         <div className="ov-title-row">
           <h1>{t("nav.overview", String(meta.display_name || "Overview"))}</h1>
@@ -314,6 +337,34 @@ export function DashboardPage() {
         </div>
 
         <div className="ov-top-controls">
+          <div className="ov-calendar-controls" role="group" aria-label="Select month and year">
+            {period === "month" && (
+              <select
+                className="ov-cal-select"
+                aria-label="Select month"
+                value={selectedMonth}
+                onChange={(e) => setSelectedMonth(Number(e.target.value))}
+              >
+                {monthNames.map((mName, idx) => (
+                  <option key={mName} value={idx + 1}>
+                    {mName}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select
+              className="ov-cal-select"
+              aria-label="Select year"
+              value={selectedYear}
+              onChange={(e) => setSelectedYear(Number(e.target.value))}
+            >
+              {(summary?.available_years?.length ? summary.available_years : availableYears).map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="ov-period-switch" role="group" aria-label="Overview period">
             <button
               type="button"
@@ -352,7 +403,7 @@ export function DashboardPage() {
         </div>
       </section>
 
-      <PageStatus loading={false} error={error} onRetry={() => void load(period)} />
+      <PageStatus loading={false} error={error} onRetry={() => void load(period, selectedYear, selectedMonth)} />
 
       <div className={`ov-flow${isInitialLoading ? " is-initial-loading" : ""}${refreshing ? " is-refreshing" : ""}`}>
         {(isInitialLoading || refreshing) && !error && (
@@ -527,6 +578,26 @@ export function DashboardPage() {
               </div>
             </div>
             <div className="ov-explore-grid">
+              <Link className="ov-explore-card" to="/split">
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-mint" aria-hidden="true">⇄</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>Split</strong>
+                  <small>Shared bills</small>
+                </div>
+              </Link>
+              <Link className="ov-explore-card" to="/agreements">
+                <div className="ov-explore-icon-row">
+                  <span className="ov-explore-icon tone-sky" aria-hidden="true">🤝</span>
+                  <span className="ov-explore-arrow" aria-hidden="true">›</span>
+                </div>
+                <div className="ov-explore-copy">
+                  <strong>Agreements</strong>
+                  <small>Mutual sign-off</small>
+                </div>
+              </Link>
               <Link className="ov-explore-card" to="/notes">
                 <div className="ov-explore-icon-row">
                   <span className="ov-explore-icon tone-amber" aria-hidden="true">📝</span>
@@ -604,7 +675,7 @@ export function DashboardPage() {
               title={isYear ? `${t("overview.cashFlow", "Cash flow")} (${t("overview.yearly", "Yearly")})` : t("overview.cashFlow", reportPage.chartTitle)}
               description={
                 isYear
-                  ? `Monthly income and expenses from Jan through ${monthNames[today.getMonth()]} ${today.getFullYear()}.`
+                  ? `Monthly income and expenses for ${periodLabel}.`
                   : t("overview.cashFlowSub", reportPage.chartDescription)
               }
               points={chartPoints}
@@ -851,7 +922,7 @@ export function DashboardPage() {
           <BulkImportModal
             open={bulkImportOpen}
             onClose={() => setBulkImportOpen(false)}
-            onImported={() => void load(period, undefined, true)}
+            onImported={() => void load(period, selectedYear, selectedMonth, undefined, true)}
           />
         )}
       </Suspense>

@@ -100,6 +100,18 @@ const ROUTE_SEO: Record<string, RouteSeo> = {
     robots: "noindex, nofollow",
     canonicalPath: "/notes",
   },
+  "/split": {
+    title: "Split Bills & Expenses | Finubria",
+    description: "Splitwise-style shared expense tracking, debt simplification, and settlements.",
+    robots: "noindex, nofollow",
+    canonicalPath: "/split",
+  },
+  "/agreements": {
+    title: "Mutual Agreements | Finubria",
+    description: "Dual-approval records for physical cash and virtual transactions.",
+    robots: "noindex, nofollow",
+    canonicalPath: "/agreements",
+  },
   "/reports": {
     title: "Reports | Finubria",
     description: "Downloadable financial insights, trends, CSV and PDF statements.",

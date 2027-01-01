@@ -1,70 +1,90 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { DataTable } from "../components/ui/DataTable";
-import { RowActionMenu, type RowMenuAction } from "../components/ui/RowActionMenu";
 import { FormField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
-import { LifecycleFilterControls } from "../components/ui/LifecycleControls";
+import { MediaPreviewModal, type PreviewMediaItem } from "../components/ui/MediaPreviewModal";
 import { PageStatus } from "../components/ui/PageStatus";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
-import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
-import {
-  createGroup,
-  deleteGroup,
-  listGroups,
-  updateGroup,
-} from "../features/groups/api";
-import { groupColumns, groupPage } from "../features/groups/metadata";
+import { createGroup, listGroups } from "../features/groups/api";
+import { groupColumns } from "../features/groups/metadata";
 import type { FinancialGroup, GroupInput } from "../features/groups/types";
-import {
-  filterLifecycleRecords,
-  replaceVersion,
-  type LifecycleFilters,
-  type LifecyclePatch,
-} from "../shared/lifecycle";
+import { apiRequest } from "../shared/api";
 
-const initialForm: GroupInput = {
-  name: "",
-  purpose: "",
-  settlement_due: null,
+type GroupChatMessage = {
+  id: string;
+  group_id: string;
+  sender_username: string;
+  sender_display_name: string;
+  sender_avatar_url: string;
+  is_mine: boolean;
+  text: string;
+  has_attachment: boolean;
+  attachment_name: string;
+  attachment_mime: string;
+  attachment_size: number;
+  created_at: string;
 };
 
-const formMetadata = {
-  nameLabel: "Group name",
-  nameHelp: "Choose a name members will recognize.",
-  purposeLabel: "Purpose",
-  purposeHelp: "Describe what this group is for.",
-  settlementDateLabel: "Next settlement date",
-  settlementDateHelp: "Optional date for the next planned settlement.",
-};
+function readAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ""));
+    r.onerror = () => reject(new Error("Could not read file."));
+    r.readAsDataURL(file);
+  });
+}
+
+function formatTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
 
 export function GroupsPage() {
   const { csrfToken } = useSession();
   const { getMeta } = useFeatureConfig();
   const meta = getMeta("groups");
   const { showAlert } = useCustomAlert();
-  const { confirm } = useConfirmDialog();
+
+  const [tab, setTab] = useState<"chat" | "manage">("chat");
   const [groups, setGroups] = useState<FinancialGroup[]>([]);
+  const [activeGroup, setActiveGroup] = useState<FinancialGroup | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [messages, setMessages] = useState<GroupChatMessage[]>([]);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [pendingFile, setPendingFile] = useState<{ name: string; mime: string; size: number; dataUrl: string } | null>(null);
+  const [previewMedia, setPreviewMedia] = useState<PreviewMediaItem | null>(null);
+  const [inviteUsername, setInviteUsername] = useState("");
+  const [inviting, setInviting] = useState(false);
+  const [showInvite, setShowInvite] = useState(false);
+
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [form, setForm] = useState<GroupInput>(initialForm);
-  const [filters, setFilters] = useState<LifecycleFilters>({
-    active: "active",
-    current: "current",
-  });
-  const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [form, setForm] = useState<GroupInput>({ name: "", purpose: "", settlement_due: null });
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
     setLoadError(null);
     try {
-      setGroups(await listGroups(signal));
+      const list = await listGroups(signal);
+      setGroups(list);
+      if (!activeGroup && list.length > 0 && window.innerWidth > 860) {
+        setActiveGroup(list[0]);
+      }
     } catch (requestError) {
-      if (!signal?.aborted) setLoadError(requestError instanceof Error ? requestError.message : "Groups could not be loaded.");
+      if (!signal?.aborted) {
+        setLoadError(requestError instanceof Error ? requestError.message : "Groups could not be loaded.");
+      }
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -74,172 +94,349 @@ export function GroupsPage() {
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    if (!activeGroup) return;
+    const controller = new AbortController();
+    const fetchMsgs = () => {
+      void apiRequest<GroupChatMessage[]>(`/groups/${activeGroup.id}/messages/`, {
+        signal: controller.signal,
+      }).then(setMessages, () => {});
+    };
+    fetchMsgs();
+    const timer = window.setInterval(fetchMsgs, 6_000);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [activeGroup?.id]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages.length, activeGroup?.id]);
+
+  async function submitGroup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
     try {
-      const createdGroup = await createGroup(
-        { ...form, settlement_due: form.settlement_due || null },
-        csrfToken,
-      );
-      setGroups((current) => [...current, createdGroup].sort(
-        (first, second) => first.name.localeCompare(second.name),
-      ));
-      setForm(initialForm);
+      const created = await createGroup({ ...form, settlement_due: form.settlement_due || null }, csrfToken);
+      setGroups((curr) => [...curr, created].sort((a, b) => a.name.localeCompare(b.name)));
+      setActiveGroup(created);
+      setForm({ name: "", purpose: "", settlement_due: null });
       setShowForm(false);
-      showAlert("Group added successfully.");
-    } catch (requestError) {
-      showAlert(requestError instanceof Error ? requestError.message : "Group could not be saved.", "error");
+      setTab("chat");
+      showAlert("Group created! Invite friends by @username and start chatting.", "success");
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Group could not be saved.", "error");
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function toggleLifecycle(group: FinancialGroup, patch: LifecyclePatch) {
-    setUpdatingId(group.id);
+  async function handleInvite(e: FormEvent) {
+    e.preventDefault();
+    if (!activeGroup || !inviteUsername.trim()) return;
+    setInviting(true);
     try {
-      const updated = await updateGroup(group.id, patch, csrfToken);
-      setGroups((current) => replaceVersion(current, group, updated));
-      showAlert("Group status updated successfully.");
-    } catch (requestError) {
-      showAlert(requestError instanceof Error ? requestError.message : "Group status could not be updated.", "error");
+      const res = await apiRequest<{ detail: string }>(`/groups/${activeGroup.id}/invite/`, {
+        method: "POST",
+        csrfToken,
+        body: { username: inviteUsername.trim().replace(/^@/, "") },
+      });
+      setInviteUsername("");
+      setShowInvite(false);
+      showAlert(res.detail, "success");
+      await load();
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not invite member.", "error");
     } finally {
-      setUpdatingId(null);
+      setInviting(false);
     }
   }
 
-  async function removeGroup(group: FinancialGroup) {
-    const confirmed = await confirm({
-      title: "Delete group?",
-      message: `Remove "${group.name}" from your active groups?`,
-      confirmLabel: "Delete group",
-    });
-    if (!confirmed) return;
-    setDeletingId(group.id);
+  async function handlePickFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      showAlert("Max file size is 3 MB.", "warning");
+      e.target.value = "";
+      return;
+    }
     try {
-      await deleteGroup(group.id, csrfToken);
-      setGroups((current) => current.filter((item) => item.id !== group.id));
-      showAlert("Group deleted successfully.");
-    } catch (requestError) {
-      showAlert(requestError instanceof Error ? requestError.message : "Group could not be removed.", "error");
-    } finally {
-      setDeletingId(null);
+      const dataUrl = await readAsDataUrl(file);
+      setPendingFile({ name: file.name, mime: file.type || "application/octet-stream", size: file.size, dataUrl });
+    } catch {
+      showAlert("Could not read file.", "error");
     }
   }
 
-  const visibleGroups = filterLifecycleRecords(groups, filters);
+  async function handleSend(e: FormEvent) {
+    e.preventDefault();
+    if (!activeGroup || (!draft.trim() && !pendingFile)) return;
+    setSending(true);
+    try {
+      const body: Record<string, unknown> = { body: draft.trim() };
+      if (pendingFile) {
+        body.attachment_data = pendingFile.dataUrl;
+        body.attachment_name = pendingFile.name;
+        body.attachment_mime = pendingFile.mime;
+        body.attachment_size = pendingFile.size;
+      }
+      const msg = await apiRequest<GroupChatMessage>(`/groups/${activeGroup.id}/messages/`, {
+        method: "POST",
+        csrfToken,
+        body,
+      });
+      setMessages((curr) => [...curr, msg]);
+      setDraft("");
+      setPendingFile(null);
+      if (fileRef.current) fileRef.current.value = "";
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not send message.", "error");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  async function openAttachment(msg: GroupChatMessage) {
+    if (!activeGroup) return;
+    try {
+      const res = await apiRequest<{ name: string; mime: string; data_url: string }>(
+        `/groups/${activeGroup.id}/messages/${msg.id}/attachment/`,
+      );
+      setPreviewMedia({ name: res.name, mime: res.mime, dataUrl: res.data_url });
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not preview file.", "error");
+    }
+  }
 
   return (
     <>
       <section className="page-heading">
         <div>
-          <p className="eyebrow">{String(meta.eyebrow || groupPage.eyebrow)}</p>
-          <h1>{String(meta.title || groupPage.title)}</h1>
-          <p className="welcome-copy">{String(meta.subtitle || meta.description || groupPage.description)}</p>
+          <p className="eyebrow">{String(meta.eyebrow || "GROUPS")}</p>
+          <h1>{String(meta.title || "Groups")}</h1>
+          <p className="welcome-copy">
+            WhatsApp-style group chats to discuss investments, share photos or PDFs, and invite unlimited friends.
+          </p>
         </div>
-        {!showForm && (
-          <button className="primary-button page-action" type="button" onClick={() => setShowForm(true)}>
-            <span aria-hidden="true">+</span> {String(meta.create_label || groupPage.createLabel)}
+        <div className="page-heading-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => setTab((curr) => (curr === "chat" ? "manage" : "chat"))}
+          >
+            {tab === "chat" ? "Group summary" : "Group chat"}
           </button>
-        )}
+          <button type="button" className="primary-button" onClick={() => setShowForm((v) => !v)}>
+            + New group
+          </button>
+        </div>
       </section>
-
-      {loadError && !loading && <PageStatus loading={false} error={loadError} onRetry={() => void load()} />}
 
       {showForm && (
         <FormPanel
-          title={groupPage.formTitle}
-          description={groupPage.formDescription}
-          submitLabel={groupPage.createLabel}
-          submitting={submitting}
-          onSubmit={submit}
+          title="Create a new group"
+          description="Create a chat room for family, flatmates, or investment partners."
+          submitLabel={submitting ? "Creating…" : "Create group"}
+          submitting={submitting || !form.name.trim()}
+          onSubmit={(e) => void submitGroup(e)}
           onCancel={() => setShowForm(false)}
         >
           <FormField
             id="group-name"
-            label={formMetadata.nameLabel}
-            tooltip={formMetadata.nameHelp}
+            label="Group name"
+            placeholder="e.g. Investment Club, Family Savings"
             value={form.name}
-            maxLength={100}
-            onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
             required
           />
           <FormField
             id="group-purpose"
-            label={formMetadata.purposeLabel}
-            tooltip={formMetadata.purposeHelp}
+            label="Purpose / Description"
+            placeholder="What are you discussing or pooling for?"
             value={form.purpose}
-            maxLength={240}
-            onChange={(event) => setForm((current) => ({ ...current, purpose: event.target.value }))}
-          />
-          <FormField
-            id="group-settlement-date"
-            label={formMetadata.settlementDateLabel}
-            tooltip={formMetadata.settlementDateHelp}
-            type="date"
-            value={form.settlement_due ?? ""}
-            onChange={(event) => setForm((current) => ({ ...current, settlement_due: event.target.value || null }))}
+            onChange={(e) => setForm({ ...form, purpose: e.target.value })}
           />
         </FormPanel>
       )}
 
-      <section className="panel data-panel">
-        <div className="panel-heading data-panel-heading">
-          <div><h2>Financial groups</h2><p>{visibleGroups.length} of {groups.length} groups</p></div>
-        </div>
-        <LifecycleFilterControls filters={filters} onChange={setFilters} />
-        <PageStatus loading={loading} error={null} />
-        {!loading && !loadError && (
+      <PageStatus loading={false} error={loadError} onRetry={() => void load()} />
+
+      {tab === "manage" ? (
+        <section className="panel" style={{ padding: 16 }}>
           <DataTable
             columns={groupColumns}
-            rows={visibleGroups}
-            getRowKey={(group) => group.id}
-            emptyTitle={groupPage.emptyTitle}
-            emptyDescription={groupPage.emptyDescription}
-            actions={{
-              label: "Actions",
-              render: (group) => {
-                if (!group.can_manage) return null;
-                const isBusy = updatingId !== null || deletingId !== null;
-                const canToggle = group.is_latest_version && !(group.is_active && !group.is_current);
-                const canRemove = group.is_latest_version && (group.is_current || !group.is_active);
-                const menuItems: RowMenuAction[] = [];
-                if (canToggle) {
-                  menuItems.push({
-                    key: "toggle",
-                    label: group.is_active ? "Disable" : "Enable",
-                    icon: group.is_active ? "pause" : "play",
-                    tone: group.is_active ? "default" : "success",
-                    disabled: isBusy,
-                    onClick: () => void toggleLifecycle(group, { is_active: !group.is_active }),
-                  });
-                }
-                if (canRemove) {
-                  menuItems.push({
-                    key: "remove",
-                    label: deletingId === group.id ? "Removing…" : "Remove",
-                    icon: "trash",
-                    tone: "danger",
-                    dividerBefore: menuItems.length > 0,
-                    disabled: isBusy,
-                    onClick: () => void removeGroup(group),
-                  });
-                }
-                return (
-                  <div className="row-actions">
-                    <RowActionMenu
-                      items={menuItems}
-                      ariaLabel={`More actions for ${group.name}`}
-                    />
-                  </div>
-                );
-              },
-            }}
+            rows={groups}
+            getRowKey={(g) => g.id}
+            emptyTitle="No groups yet"
+            emptyDescription="Create a group above to start chatting and tracking shared goals."
           />
-        )}
-      </section>
+        </section>
+      ) : (
+        <div className={`wa-shell${activeGroup ? " has-active" : ""}`}>
+          <aside className="panel wa-sidebar">
+            <div className="wa-sidebar-head">
+              <strong>Your groups</strong>
+              <span className="display-id-pill">{groups.length}</span>
+            </div>
+            <div className="wa-thread-list">
+              {loading && groups.length === 0 ? (
+                <p className="approval-meta" style={{ padding: "12px 14px" }}>Loading groups…</p>
+              ) : groups.length === 0 ? (
+                <p className="approval-meta" style={{ padding: "12px 14px" }}>
+                  No groups yet. Click "+ New group" to create one.
+                </p>
+              ) : (
+                groups.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    className={`wa-thread-row${activeGroup?.id === g.id ? " active" : ""}`}
+                    onClick={() => setActiveGroup(g)}
+                  >
+                    <span className="wa-avatar is-group" aria-hidden="true">
+                      {g.name.slice(0, 2).toUpperCase()}
+                    </span>
+                    <div className="wa-thread-meta">
+                      <div className="wa-thread-top">
+                        <strong>{g.name}</strong>
+                        <small>{g.member_count} members</small>
+                      </div>
+                      <div className="wa-thread-sub">
+                        <span>{g.purpose || "Group chat & investments"}</span>
+                      </div>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </aside>
+
+          <section className="panel wa-chat-pane">
+            {!activeGroup ? (
+              <div className="wa-empty">
+                <h3>Select a group to open chat</h3>
+                <p className="approval-meta">Share investment ideas, documents, photos, and invite any number of friends.</p>
+              </div>
+            ) : (
+              <>
+                <div className="wa-chat-header">
+                  <button
+                    type="button"
+                    className="secondary-button wa-back-btn"
+                    onClick={() => setActiveGroup(null)}
+                    aria-label="Back to groups"
+                  >
+                    ←
+                  </button>
+                  <span className="wa-avatar is-group" aria-hidden="true">
+                    {activeGroup.name.slice(0, 2).toUpperCase()}
+                  </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <strong>{activeGroup.name}</strong>
+                    <small>{activeGroup.member_count} member{activeGroup.member_count === 1 ? "" : "s"} · {activeGroup.purpose || "Encrypted group chat"}</small>
+                  </div>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => setShowInvite((v) => !v)}
+                  >
+                    + Invite
+                  </button>
+                </div>
+
+                {showInvite && (
+                  <form className="wa-invite-bar" data-ignore-unsaved="true" onSubmit={(e) => void handleInvite(e)}>
+                    <input
+                      type="text"
+                      placeholder="Friend's Finubria @username"
+                      value={inviteUsername}
+                      onChange={(e) => setInviteUsername(e.target.value)}
+                      required
+                    />
+                    <button type="submit" className="primary-button" disabled={inviting || !inviteUsername.trim()}>
+                      {inviting ? "Adding…" : "Add to group"}
+                    </button>
+                  </form>
+                )}
+
+                <div className="wa-messages-scroll">
+                  {messages.length === 0 ? (
+                    <p className="approval-meta" style={{ textAlign: "center", marginTop: 24 }}>
+                      Start the conversation in {activeGroup.name}!
+                    </p>
+                  ) : (
+                    messages.map((m) => (
+                      <div key={m.id} className={`wa-bubble-row${m.is_mine ? " is-mine" : ""}`}>
+                        <div className="wa-bubble">
+                          {!m.is_mine && (
+                            <span className="wa-sender-name">{m.sender_display_name} (@{m.sender_username})</span>
+                          )}
+                          {m.has_attachment && (
+                            <button
+                              type="button"
+                              className="wa-att-chip"
+                              onClick={() => void openAttachment(m)}
+                            >
+                              <span aria-hidden="true">
+                                {m.attachment_mime?.startsWith("image/") ? "🖼️" : "📄"}
+                              </span>
+                              <span>{m.attachment_name || "View attachment"}</span>
+                            </button>
+                          )}
+                          {m.text && <p>{m.text}</p>}
+                          <small>{formatTime(m.created_at)}</small>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                  <div ref={endRef} />
+                </div>
+
+                {pendingFile && (
+                  <div className="wa-pending-file">
+                    <span>📎 {pendingFile.name}</span>
+                    <button type="button" className="text-link" onClick={() => setPendingFile(null)}>Remove</button>
+                  </div>
+                )}
+
+                <form className="chat-composer wa-composer" data-ignore-unsaved="true" onSubmit={(e) => void handleSend(e)}>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*,application/pdf,.txt,.csv"
+                    hidden
+                    onChange={(e) => void handlePickFile(e)}
+                  />
+                  <button
+                    type="button"
+                    className="secondary-button wa-attach-btn"
+                    title="Attach image or PDF"
+                    aria-label="Attach image or PDF"
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    📎
+                  </button>
+                  <input
+                    type="text"
+                    placeholder="Message group…"
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                  />
+                  <button type="submit" className="primary-button" disabled={sending || (!draft.trim() && !pendingFile)}>
+                    {sending ? "…" : "Send"}
+                  </button>
+                </form>
+              </>
+            )}
+          </section>
+        </div>
+      )}
+
+      <MediaPreviewModal media={previewMedia} onClose={() => setPreviewMedia(null)} />
     </>
   );
 }

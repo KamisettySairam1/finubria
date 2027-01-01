@@ -24,6 +24,10 @@ export type MarketplacePost = LifecycleRecord & {
   dislikes_count?: number;
   comments_count?: number;
   user_reaction?: "like" | "dislike" | null;
+  has_media?: boolean;
+  media_name?: string;
+  media_mime?: string;
+  media_size?: number;
   author_username: string;
   author_display_name: string;
   author_avatar_url: string;
@@ -59,7 +63,17 @@ export type MarketplacePostInput = {
   portfolio_highlights: string[];
   tags: string[];
   post_status?: PostStatus;
+  media_data?: string;
+  media_name?: string;
+  media_mime?: string;
+  media_size?: number;
 };
+
+export function fetchPostMedia(
+  postId: string,
+): Promise<{ name: string; mime: string; size: number; data_url: string }> {
+  return apiRequest(`/marketplace/posts/${postId}/media/`);
+}
 
 export type PortfolioProfile = {
   id: string;

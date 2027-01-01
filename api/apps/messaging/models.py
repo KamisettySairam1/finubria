@@ -61,7 +61,11 @@ class ChatMessage(models.Model):
         on_delete=models.PROTECT,
         related_name="sent_chat_messages",
     )
-    body_encrypted = models.TextField(editable=False)
+    body_encrypted = models.TextField(blank=True, default="", editable=False)
+    attachment_name = models.CharField(max_length=180, blank=True, default="")
+    attachment_mime = models.CharField(max_length=80, blank=True, default="")
+    attachment_size = models.PositiveIntegerField(default=0)
+    attachment_data_encrypted = models.TextField(blank=True, default="", editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
     read_at = models.DateTimeField(null=True, blank=True)
 

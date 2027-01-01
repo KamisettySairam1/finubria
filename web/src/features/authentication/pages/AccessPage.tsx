@@ -10,6 +10,9 @@ import authBackdrop from "../../../assets/auth-backdrop.webp";
 const ContentInfoModal = lazy(() =>
   import("../../platform/ContentInfoModal").then((m) => ({ default: m.ContentInfoModal })),
 );
+const FeedbackModal = lazy(() =>
+  import("../../complaints/FeedbackModal").then((m) => ({ default: m.FeedbackModal })),
+);
 import {
   changePasswordWithCredentials,
   fetchCsrfToken,
@@ -123,6 +126,7 @@ export function AccessPage({ mode }: AccessPageProps) {
   const [password, setPassword] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState("");
   const [forgotStep, setForgotStep] = useState<"request" | "verify">("request");
   const [forgotOtp, setForgotOtp] = useState("");
@@ -1295,13 +1299,13 @@ export function AccessPage({ mode }: AccessPageProps) {
       <footer className="ds-auth-footnote">
         <span>{brandName} · Your money. Your trust. Your control.</span>
         <span className="ds-auth-foot-links">
-          <a
-            href="https://docs.google.com/forms/d/e/1FAIpQLSfaZq2cz_gZ7JdQI-3QuQgtv4hUh8uQTVwh51BBMm1CdyoIXw/viewform?usp=publish-editor"
-            target="_blank"
-            rel="noopener noreferrer"
+          <button
+            type="button"
+            className="footer-feedback-btn"
+            onClick={() => setFeedbackOpen(true)}
           >
             Send feedback
-          </a>
+          </button>
           <span aria-hidden="true">·</span>
           <span>
             © 2027{" "}
@@ -1313,6 +1317,9 @@ export function AccessPage({ mode }: AccessPageProps) {
       </footer>
       </div>
       <Suspense fallback={null}>
+        {feedbackOpen && (
+          <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+        )}
         {termsOpen && (
           <ContentInfoModal
             open={termsOpen}

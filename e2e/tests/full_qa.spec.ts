@@ -11,6 +11,8 @@ const ALL_ROUTES = [
   "/messages",
   "/reminders",
   "/notes",
+  "/split",
+  "/agreements",
   "/reports",
   "/blogs",
   "/settings",
