@@ -337,51 +337,57 @@ export function DashboardPage() {
         </div>
 
         <div className="ov-top-controls">
-          <div className="ov-calendar-controls" role="group" aria-label="Select month and year">
-            {period === "month" && (
+          <div className="ov-date-toolbar" role="group" aria-label="Select period, month and year">
+            <div className="ov-calendar-controls" role="group" aria-label="Select month and year">
+              {period === "month" && (
+                <select
+                  className="ov-cal-select is-month"
+                  aria-label="Select month"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                >
+                  {monthNames.map((mName, idx) => (
+                    <option key={mName} value={idx + 1}>
+                      {mName}
+                    </option>
+                  ))}
+                </select>
+              )}
               <select
-                className="ov-cal-select"
-                aria-label="Select month"
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                className="ov-cal-select is-year"
+                aria-label="Select year"
+                value={selectedYear}
+                onChange={(e) => setSelectedYear(Number(e.target.value))}
               >
-                {monthNames.map((mName, idx) => (
-                  <option key={mName} value={idx + 1}>
-                    {mName}
+                {(summary?.available_years?.length ? summary.available_years : availableYears).map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
                   </option>
                 ))}
               </select>
-            )}
-            <select
-              className="ov-cal-select"
-              aria-label="Select year"
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(Number(e.target.value))}
-            >
-              {(summary?.available_years?.length ? summary.available_years : availableYears).map((yr) => (
-                <option key={yr} value={yr}>
-                  {yr}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="ov-period-switch" role="group" aria-label="Overview period">
-            <button
-              type="button"
-              className={`ov-period-btn${period === "month" ? " active" : ""}`}
-              aria-pressed={period === "month"}
-              onClick={() => setPeriod("month")}
-            >
-              {t("overview.monthly", "Monthly")}
-            </button>
-            <button
-              type="button"
-              className={`ov-period-btn${period === "year" ? " active" : ""}`}
-              aria-pressed={period === "year"}
-              onClick={() => setPeriod("year")}
-            >
-              {t("overview.yearly", "Yearly")}
-            </button>
+            </div>
+            <div className="ov-period-switch ov-period-compact" role="group" aria-label="Overview period">
+              <button
+                type="button"
+                className={`ov-period-btn${period === "month" ? " active" : ""}`}
+                aria-pressed={period === "month"}
+                aria-label="Monthly"
+                title="Monthly view"
+                onClick={() => setPeriod("month")}
+              >
+                M
+              </button>
+              <button
+                type="button"
+                className={`ov-period-btn${period === "year" ? " active" : ""}`}
+                aria-pressed={period === "year"}
+                aria-label="Yearly"
+                title="Yearly view"
+                onClick={() => setPeriod("year")}
+              >
+                Y
+              </button>
+            </div>
           </div>
           <div className="overview-actions">
             <button
@@ -543,29 +549,6 @@ export function DashboardPage() {
                       : rateHealth
                 }
               />
-            </div>
-
-            {/* Crisp 1-line equation strip so anyone understands the exact calculation immediately */}
-            <div className="ov-equation-bar" aria-label="Cash flow calculation breakdown">
-              <span className="ov-eq-chip">
-                <small>{t("overview.regular", "Regular")}</small>
-                <strong>{formatMoney(String(basePeriodNum))}</strong>
-              </span>
-              <span className="ov-eq-op" aria-hidden="true">+</span>
-              <span className="ov-eq-chip">
-                <small>{t("overview.extra", "Extra")}</small>
-                <strong>{formatMoney(String(additionalIncomeNum))}</strong>
-              </span>
-              <span className="ov-eq-op" aria-hidden="true">−</span>
-              <span className="ov-eq-chip is-spend">
-                <small>{t("overview.spent", "Spent")}</small>
-                <strong>{formatMoney(String(expensesNum))}</strong>
-              </span>
-              <span className="ov-eq-op" aria-hidden="true">=</span>
-              <span className={`ov-eq-chip is-result tone-${cashHealth.tone}`}>
-                <small>{leftOverNum >= 0 ? t("overview.remaining", "Remaining") : t("overview.shortfall", "Shortfall")}</small>
-                <strong>{formatMoney(String(leftOverNum))}</strong>
-              </span>
             </div>
           </section>
 

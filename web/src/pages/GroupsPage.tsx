@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { DataTable } from "../components/ui/DataTable";
 import { FormField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
@@ -49,6 +50,7 @@ export function GroupsPage() {
   const { getMeta } = useFeatureConfig();
   const meta = getMeta("groups");
   const { showAlert } = useCustomAlert();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [tab, setTab] = useState<"chat" | "manage">("chat");
   const [groups, setGroups] = useState<FinancialGroup[]>([]);
@@ -96,6 +98,46 @@ export function GroupsPage() {
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Auto-join group when visiting /groups?join=<token>
+  useEffect(() => {
+    const joinToken = searchParams.get("join");
+    if (!joinToken) return;
+    void apiRequest<{ group_id: string; group_name: string; detail: string }>(
+      `/groups/join/${encodeURIComponent(joinToken)}/`,
+      { method: "POST", csrfToken },
+    ).then(
+      async (res) => {
+        showAlert(res.detail, "success");
+        searchParams.delete("join");
+        setSearchParams(searchParams, { replace: true });
+        const list = await listGroups();
+        setGroups(list);
+        const joined = list.find((g) => g.id === res.group_id);
+        if (joined) setActiveGroup(joined);
+      },
+      (err) => {
+        showAlert(err instanceof Error ? err.message : "Could not join group via link.", "error");
+        searchParams.delete("join");
+        setSearchParams(searchParams, { replace: true });
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleCopyInviteLink() {
+    if (!activeGroup) return;
+    try {
+      const res = await apiRequest<{ invite_path: string }>(`/groups/${activeGroup.id}/invite-link/`);
+      const fullUrl = `${window.location.origin}${res.invite_path}`;
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullUrl);
+      }
+      showAlert(`Invite link copied! Share it so anyone can join ${activeGroup.name}.`, "success");
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not copy invite link.", "error");
+    }
+  }
 
   useEffect(() => {
     if (!activeGroup) return;
@@ -339,13 +381,22 @@ export function GroupsPage() {
                     <strong>{activeGroup.name}</strong>
                     <small>{activeGroup.member_count} member{activeGroup.member_count === 1 ? "" : "s"} · {activeGroup.purpose || "Encrypted group chat"}</small>
                   </div>
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    onClick={() => setShowInvite((v) => !v)}
-                  >
-                    + Invite
-                  </button>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => void handleCopyInviteLink()}
+                    >
+                      🔗 Share link
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={() => setShowInvite((v) => !v)}
+                    >
+                      + Invite
+                    </button>
+                  </div>
                 </div>
 
                 {showInvite && (

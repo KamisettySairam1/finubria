@@ -385,3 +385,91 @@ class GroupInviteMemberView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class GroupInviteLinkView(APIView):
+    """Returns or resets the shareable invite link token for a FinancialGroup."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, group_id):
+        import secrets
+
+        group = get_object_or_404(FinancialGroup, id=group_id, is_deleted=False)
+        _ensure_group_member(group, request.user)
+        if not group.invite_token:
+            group.invite_token = secrets.token_urlsafe(16)[:32]
+            group.save(update_fields=["invite_token"])
+        return Response(
+            {
+                "invite_token": group.invite_token,
+                "invite_path": f"/groups?join={group.invite_token}",
+            }
+        )
+
+    def post(self, request, group_id):
+        import secrets
+
+        group = get_object_or_404(FinancialGroup, id=group_id, is_deleted=False)
+        if group.owner_id != request.user.id:
+            raise PermissionDenied("Only the group owner can reset the invite link.")
+        group.invite_token = secrets.token_urlsafe(16)[:32]
+        group.save(update_fields=["invite_token"])
+        return Response(
+            {
+                "invite_token": group.invite_token,
+                "invite_path": f"/groups?join={group.invite_token}",
+                "detail": "New invite link generated. Old links no longer work.",
+            }
+        )
+
+
+class GroupJoinByTokenView(APIView):
+    """Joins a FinancialGroup using a shareable invite link token."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, token):
+        group = FinancialGroup.objects.filter(
+            invite_token=token.strip(),
+            is_deleted=False,
+            is_active=True,
+            is_current=True,
+        ).first()
+        if not group:
+            return Response(
+                {"detail": "This invite link is invalid or has been reset."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        already = (
+            group.owner_id == request.user.id
+            or GroupMember.objects.filter(
+                group=group,
+                user=request.user,
+                is_active=True,
+                is_current=True,
+                is_deleted=False,
+            ).exists()
+        )
+        if not already:
+            GroupMember.objects.create(
+                group=group,
+                user=request.user,
+                display_name=(request.user.get_full_name() or request.user.username).strip(),
+                role=GroupMember.Role.MEMBER,
+                is_active=True,
+                is_current=True,
+                is_deleted=False,
+            )
+        return Response(
+            {
+                "group_id": str(group.id),
+                "group_name": group.name,
+                "already_member": already,
+                "detail": (
+                    f"You're already in {group.name}."
+                    if already
+                    else f"Joined {group.name} successfully!"
+                ),
+            }
+        )

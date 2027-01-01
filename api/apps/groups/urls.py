@@ -3,7 +3,9 @@ from rest_framework.routers import DefaultRouter
 
 from .views import (
     GroupContributionViewSet,
+    GroupInviteLinkView,
     GroupInviteMemberView,
+    GroupJoinByTokenView,
     GroupMessageAttachmentView,
     GroupMessagesView,
     GroupViewSet,
@@ -16,6 +18,8 @@ router.register("contributions", GroupContributionViewSet, basename="contributio
 router.register("", GroupViewSet, basename="group")
 
 urlpatterns = [
+    path("join/<str:token>/", GroupJoinByTokenView.as_view(), name="group-join-token"),
+    path("<uuid:group_id>/invite-link/", GroupInviteLinkView.as_view(), name="group-invite-link"),
     path("<uuid:group_id>/messages/", GroupMessagesView.as_view(), name="group-messages"),
     path(
         "<uuid:group_id>/messages/<uuid:message_id>/attachment/",

@@ -25,6 +25,15 @@ class ReminderViewSet(viewsets.ModelViewSet):
             self.action,
         )
 
+    def list(self, request, *args, **kwargs):
+        # Opportunistically dispatch any due-soon / overdue notifications & emails for this user
+        # so alerts trigger reliably even on Render Free without waiting for an external cron.
+        try:
+            send_due_reminder_emails(user=request.user)
+        except Exception:
+            pass
+        return super().list(request, *args, **kwargs)
+
     def perform_create(self, serializer):
         serializer.save(
             user=self.request.user,
@@ -35,7 +44,42 @@ class ReminderViewSet(viewsets.ModelViewSet):
 
     @transaction.atomic
     def perform_update(self, serializer):
-        update_version(serializer)
+        previous = self.get_object()
+        _, updated, _ = update_version(serializer)
+        # If a repeating reminder is marked completed, auto-schedule the next alarm cycle
+        if (
+            previous.status != Reminder.Status.COMPLETED
+            and updated.status == Reminder.Status.COMPLETED
+            and updated.repeat_mode in ("daily", "weekly", "monthly")
+        ):
+            from datetime import timedelta
+
+            delta = (
+                timedelta(days=1)
+                if updated.repeat_mode == "daily"
+                else timedelta(days=7)
+                if updated.repeat_mode == "weekly"
+                else timedelta(days=30)
+            )
+            next_due = updated.due_at + delta
+            now = timezone.now()
+            while next_due <= now:
+                next_due += delta
+            Reminder.objects.create(
+                user=updated.user,
+                title=updated.title,
+                notes=updated.notes,
+                due_at=next_due,
+                repeat_mode=updated.repeat_mode,
+                recipient_type=updated.recipient_type,
+                recipient_name=updated.recipient_name,
+                recipient_email=updated.recipient_email,
+                recipient_phone=updated.recipient_phone,
+                status=Reminder.Status.OPEN,
+                is_active=True,
+                is_current=True,
+                is_deleted=False,
+            )
 
     @transaction.atomic
     def perform_destroy(self, instance):

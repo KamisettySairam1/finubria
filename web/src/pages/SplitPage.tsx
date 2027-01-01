@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useSession } from "../app/SessionContext";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { MoneyField } from "../components/ui/FormField";
@@ -35,6 +36,7 @@ type SplitGroup = {
 export function SplitPage() {
   const { csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [groups, setGroups] = useState<SplitGroup[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -70,6 +72,43 @@ export function SplitPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Auto-join split group when visiting /split?join=<token>
+  useEffect(() => {
+    const joinToken = searchParams.get("join");
+    if (!joinToken) return;
+    void apiRequest<SplitGroup & { detail?: string }>(
+      `/splits/join/${encodeURIComponent(joinToken)}/`,
+      { method: "POST", csrfToken },
+    ).then(
+      (joined) => {
+        replaceGroup(joined);
+        showAlert(joined.detail || `Joined ${joined.name}!`, "success");
+        searchParams.delete("join");
+        setSearchParams(searchParams, { replace: true });
+      },
+      (err) => {
+        showAlert(err instanceof Error ? err.message : "Could not join split group.", "error");
+        searchParams.delete("join");
+        setSearchParams(searchParams, { replace: true });
+      },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleCopySplitLink() {
+    if (!selected) return;
+    try {
+      const res = await apiRequest<{ invite_path: string }>(`/splits/${selected.id}/invite-link/`);
+      const fullUrl = `${window.location.origin}${res.invite_path}`;
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullUrl);
+      }
+      showAlert(`Split invite link copied! Share it so friends can join ${selected.name}.`, "success");
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not copy invite link.", "error");
+    }
+  }
 
   useEffect(() => {
     if (selected?.members.length && !selected.members.some((m) => m.id === paidById)) {
@@ -254,17 +293,22 @@ export function SplitPage() {
                     Total spend: <strong>{formatMoney(selected.total_spend)}</strong> · {selected.member_count} members
                   </p>
                 </div>
-                <form className="split-inline-member" data-ignore-unsaved="true" onSubmit={(e) => void handleAddMember(e)}>
-                  <input
-                    type="text"
-                    placeholder="Add name or @username"
-                    value={addMemberName}
-                    onChange={(e) => setAddMemberName(e.target.value)}
-                  />
-                  <button type="submit" className="secondary-button" disabled={!addMemberName.trim()}>
-                    + Add person
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <button type="button" className="secondary-button" onClick={() => void handleCopySplitLink()}>
+                    🔗 Share link
                   </button>
-                </form>
+                  <form className="split-inline-member" data-ignore-unsaved="true" onSubmit={(e) => void handleAddMember(e)}>
+                    <input
+                      type="text"
+                      placeholder="Add name or @username"
+                      value={addMemberName}
+                      onChange={(e) => setAddMemberName(e.target.value)}
+                    />
+                    <button type="submit" className="secondary-button" disabled={!addMemberName.trim()}>
+                      + Add person
+                    </button>
+                  </form>
+                </div>
               </div>
 
               <div className="split-cards-2col">

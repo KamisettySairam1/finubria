@@ -137,7 +137,7 @@ class UserFeedbackCreateView(APIView):
         )
         emailed = False
         try:
-            send_app_email(subject=subject, message=body, recipient_list=[official_email])
+            send_app_email(subject=subject, body=body, recipient=official_email)
             emailed = True
             feedback.emailed = True
             feedback.save(update_fields=["emailed"])

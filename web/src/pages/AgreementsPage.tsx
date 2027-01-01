@@ -197,7 +197,7 @@ export function AgreementsPage() {
           </label>
           <div className="form-actions" style={{ gridColumn: "1 / -1" }}>
             <button type="submit" className="primary-button" disabled={creating || !username.trim() || !title.trim() || !amount}>
-              {creating ? "Sending…" : "Send for mutual approval"}
+              {creating ? "Sending…" : "Send for approval"}
             </button>
           </div>
         </form>

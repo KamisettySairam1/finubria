@@ -17,6 +17,7 @@ class FinancialGroup(VersionedRecord):
     name = models.CharField(max_length=100)
     purpose = models.CharField(max_length=240, blank=True)
     settlement_due = models.DateField(null=True, blank=True)
+    invite_token = models.CharField(max_length=40, blank=True, default="", db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

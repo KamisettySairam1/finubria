@@ -1,5 +1,6 @@
 import type { LifecycleFilters, LifecyclePatch, LifecycleRecord } from "../../shared/lifecycle";
 import { ActionIconButton } from "./ActionIcon";
+import { useConfirmDialog } from "./ConfirmDialogService";
 
 type LifecycleFilterControlsProps = {
   filters: LifecycleFilters;
@@ -59,6 +60,8 @@ export function LifecycleRowActions<RecordType extends LifecycleRecord>({
   disabled,
   onToggle,
 }: LifecycleRowActionsProps<RecordType>) {
+  const { confirm } = useConfirmDialog();
+
   if (!record.is_latest_version || (record.is_active && !record.is_current)) {
     return (
       <span className="record-version-label">
@@ -67,14 +70,34 @@ export function LifecycleRowActions<RecordType extends LifecycleRecord>({
     );
   }
 
+  async function handleClick() {
+    const disabling = record.is_active;
+    const ok = await confirm(
+      disabling
+        ? {
+            title: "Pause / Disable this item?",
+            message:
+              "It will be hidden from the Active list, not deleted. You can bring it back anytime by switching the Availability filter to 'Disabled' or 'All' and clicking Enable.",
+            confirmLabel: "Pause / Disable",
+          }
+        : {
+            title: "Enable this item?",
+            message: "It will move back to your Active list right away.",
+            confirmLabel: "Enable",
+          },
+    );
+    if (!ok) return;
+    onToggle({ is_active: !record.is_active });
+  }
+
   return (
     <ActionIconButton
       icon={record.is_active ? "pause" : "play"}
-      tooltip={record.is_active ? "Disable" : "Enable"}
-      ariaLabel={`${record.is_active ? "Disable" : "Enable"} record`}
+      tooltip={record.is_active ? "Pause / Disable" : "Resume / Enable"}
+      ariaLabel={`${record.is_active ? "Pause or disable" : "Resume or enable"} record`}
       pressed={record.is_active}
       tone={record.is_active ? "default" : "success"}
-      onClick={() => onToggle({ is_active: !record.is_active })}
+      onClick={() => void handleClick()}
       disabled={disabled}
     />
   );

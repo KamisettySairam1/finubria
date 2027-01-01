@@ -330,3 +330,61 @@ class SplitSettleView(APIView):
         SplitShare.objects.create(expense=exp, member=to_member, owed_amount=amount)
         group.save(update_fields=["updated_at"])
         return Response(_serialize_group(_user_groups_qs(request.user).get(id=group.id), detail=True))
+
+
+class SplitGroupInviteLinkView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, group_id):
+        import secrets
+
+        group = get_object_or_404(_user_groups_qs(request.user), id=group_id)
+        if not group.invite_token:
+            group.invite_token = secrets.token_urlsafe(16)[:32]
+            group.save(update_fields=["invite_token"])
+        return Response(
+            {
+                "invite_token": group.invite_token,
+                "invite_path": f"/split?join={group.invite_token}",
+            }
+        )
+
+    def post(self, request, group_id):
+        import secrets
+
+        group = get_object_or_404(_user_groups_qs(request.user), id=group_id)
+        group.invite_token = secrets.token_urlsafe(16)[:32]
+        group.save(update_fields=["invite_token"])
+        return Response(
+            {
+                "invite_token": group.invite_token,
+                "invite_path": f"/split?join={group.invite_token}",
+                "detail": "New split invite link generated.",
+            }
+        )
+
+
+class SplitGroupJoinByTokenView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, token):
+        group = SplitGroup.objects.filter(invite_token=token.strip(), is_deleted=False).first()
+        if not group:
+            return Response(
+                {"detail": "This split invite link is invalid or has been reset."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        already = group.owner_id == request.user.id or group.members.filter(user=request.user).exists()
+        if not already:
+            SplitMember.objects.create(
+                group=group,
+                user=request.user,
+                display_name=(request.user.get_full_name() or request.user.username).strip(),
+            )
+            group.save(update_fields=["updated_at"])
+        return Response(
+            {
+                **_serialize_group(_user_groups_qs(request.user).get(id=group.id), detail=True),
+                "detail": f"You're already in {group.name}." if already else f"Joined split group {group.name}!",
+            }
+        )

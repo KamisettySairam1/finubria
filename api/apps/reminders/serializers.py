@@ -14,6 +14,7 @@ class ReminderSerializer(serializers.ModelSerializer):
             "title",
             "notes",
             "due_at",
+            "repeat_mode",
             "recipient_type",
             "recipient_name",
             "recipient_email",

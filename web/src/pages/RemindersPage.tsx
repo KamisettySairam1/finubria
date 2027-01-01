@@ -24,6 +24,13 @@ import {
 import { reminderPage } from "../features/reminders/metadata";
 import type { ReminderInput, ReminderRecord } from "../features/reminders/types";
 import {
+  formatReminderCountdown,
+  getNotificationPermission,
+  requestSystemNotificationPermission,
+  showSystemNotification,
+  triggerDueReminderAlerts,
+} from "../shared/pushAlerts";
+import {
   filterLifecycleRecords,
   replaceVersion,
   type LifecycleFilters,
@@ -48,6 +55,7 @@ function emptyForm(): ReminderInput {
     title: "",
     notes: "",
     due_at: getDefaultDueAt(),
+    repeat_mode: "once",
     recipient_type: "self",
     recipient_name: "",
     recipient_email: "",
@@ -75,6 +83,9 @@ export function RemindersPage() {
   });
   const [updatingId, setUpdatingId] = useState<number | null>(null);
   const [notifyTarget, setNotifyTarget] = useState<ReminderRecord | null>(null);
+  const [pushPerm, setPushPerm] = useState<NotificationPermission | "unsupported">(() =>
+    getNotificationPermission(),
+  );
 
   async function load(signal?: AbortSignal) {
     setLoading(true);
@@ -102,6 +113,27 @@ export function RemindersPage() {
     return () => window.clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (pushPerm === "granted" && reminders.length > 0) {
+      triggerDueReminderAlerts(reminders);
+    }
+  }, [pushPerm, reminders, now]);
+
+  async function handleEnablePush() {
+    const perm = await requestSystemNotificationPermission();
+    setPushPerm(perm);
+    if (perm === "granted") {
+      showAlert("Phone / system alarm alerts enabled!", "success");
+      void showSystemNotification(
+        "Finubria Alerts Active",
+        "You'll receive system notifications when reminders are due soon.",
+        "/reminders",
+      );
+    } else if (perm === "denied") {
+      showAlert("Notifications are blocked in your browser settings.", "warning");
+    }
+  }
+
   async function submitReminder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (form.recipient_type === "other") {
@@ -121,6 +153,7 @@ export function RemindersPage() {
           title: form.title.trim(),
           notes: form.notes.trim(),
           due_at: new Date(form.due_at).toISOString(),
+          repeat_mode: form.repeat_mode || "once",
           recipient_type: form.recipient_type,
           recipient_name: form.recipient_type === "other" ? (form.recipient_name ?? "").trim() : undefined,
           recipient_email: form.recipient_type === "other" ? (form.recipient_email ?? "").trim() : undefined,
@@ -264,6 +297,23 @@ export function RemindersPage() {
             onChange={(event) => setForm({ ...form, due_at: event.target.value })}
             required
           />
+          <label className="form-field">
+            <span>Repeat</span>
+            <select
+              value={form.repeat_mode || "once"}
+              onChange={(event) =>
+                setForm({
+                  ...form,
+                  repeat_mode: event.target.value as "once" | "daily" | "weekly" | "monthly",
+                })
+              }
+            >
+              <option value="once">Once (single alarm)</option>
+              <option value="daily">Repeat daily</option>
+              <option value="weekly">Repeat weekly</option>
+              <option value="monthly">Repeat monthly</option>
+            </select>
+          </label>
 
           {form.recipient_type === "other" && (
             <>
@@ -330,6 +380,22 @@ export function RemindersPage() {
           />
         </div>
         <LifecycleFilterControls filters={filters} onChange={setFilters} />
+        {pushPerm !== "unsupported" && (
+          <div className="rem-push-bar">
+            <span>
+              {pushPerm === "granted"
+                ? "🔔 System / phone notification panel alerts are ON for upcoming & due reminders."
+                : pushPerm === "denied"
+                  ? "🔕 Notifications are blocked in browser settings. Enable them to get alarm popups."
+                  : "🔔 Turn on system / mobile notification alerts to get alarm-style reminders alongside email."}
+            </span>
+            {pushPerm !== "granted" && (
+              <button type="button" className="secondary-button" onClick={() => void handleEnablePush()}>
+                Enable alerts
+              </button>
+            )}
+          </div>
+        )}
         <PageStatus loading={loading} error={null} />
         {!loading && !loadError && visibleReminders.length === 0 && (
           <div className="table-empty-state">
@@ -343,6 +409,11 @@ export function RemindersPage() {
               const isCompleted = reminder.status === "completed";
               const isDue = !isCompleted && Date.parse(reminder.due_at) <= now;
               const isOther = reminder.recipient_type === "other";
+              const countdown = !isCompleted ? formatReminderCountdown(reminder.due_at, now) : null;
+              const repeatLabel =
+                reminder.repeat_mode && reminder.repeat_mode !== "once"
+                  ? reminder.repeat_mode.charAt(0).toUpperCase() + reminder.repeat_mode.slice(1)
+                  : "";
               return (
                 <li className={`reminder-item${isCompleted ? " completed" : ""}`} key={reminder.id}>
                   <div className="reminder-copy">
@@ -350,6 +421,14 @@ export function RemindersPage() {
                       <span className={`reminder-status${isDue ? " due" : ""}`}>
                         {isCompleted ? reminderPage.completedLabel : isDue ? reminderPage.overdueLabel : reminderPage.upcomingLabel}
                       </span>
+                      {countdown && (
+                        <span className={`rem-countdown-pill is-${countdown.tone}`}>
+                          ⏱ {countdown.label}
+                        </span>
+                      )}
+                      {repeatLabel && (
+                        <span className="rem-repeat-pill">↻ {repeatLabel}</span>
+                      )}
                       <span className={`health-badge health-${isOther ? "warning" : "safe"}`}>
                         {isOther ? `For ${reminder.recipient_name || "other"}` : "For me"}
                       </span>

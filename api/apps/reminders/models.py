@@ -13,6 +13,12 @@ class Reminder(VersionedRecord):
         SELF = "self", "For me"
         OTHER = "other", "For someone else"
 
+    class RepeatMode(models.TextChoices):
+        ONCE = "once", "Once"
+        DAILY = "daily", "Daily"
+        WEEKLY = "weekly", "Weekly"
+        MONTHLY = "monthly", "Monthly"
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -21,6 +27,11 @@ class Reminder(VersionedRecord):
     title = models.CharField(max_length=120)
     notes = models.CharField(max_length=500, blank=True)
     due_at = models.DateTimeField()
+    repeat_mode = models.CharField(
+        max_length=12,
+        choices=RepeatMode.choices,
+        default=RepeatMode.ONCE,
+    )
     recipient_type = models.CharField(
         max_length=10,
         choices=RecipientType.choices,

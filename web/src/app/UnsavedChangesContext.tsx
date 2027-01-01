@@ -439,7 +439,7 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
                   onClick={handleDiscard}
                   disabled={savingFromDialog}
                 >
-                  Discard changes
+                  Discard
                 </button>
                 <button
                   className="primary-button"

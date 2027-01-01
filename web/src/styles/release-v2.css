@@ -924,3 +924,277 @@ body[data-theme="dark"] .agr-actions {
     justify-content: center;
   }
 }
+
+
+/* =====================================================================
+   v2.2.1 Polish Pass:
+   - #1 Unsaved changes modal buttons
+   - #2 Proper button sizes (no oversized stretched buttons)
+   - #3 Uniform form fields across pages
+   - #5 Compact single-row Overview Month + Year + M/Y toggle
+   - #7 Reminder alarm countdown & repeat badges
+   ===================================================================== */
+
+/* #1 Unsaved changes dialog footer */
+.unsaved-dialog-footer {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.unsaved-dialog-footer > button {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 14px !important;
+  font-size: 0.82rem !important;
+  border-radius: 9px !important;
+  white-space: nowrap !important;
+}
+
+/* #2 Proper natural button sizing everywhere (stop giant stretching) */
+.form-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.form-actions > button,
+.agr-actions > button,
+.split-settle-row > button {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 0 16px !important;
+  font-size: 0.84rem !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+}
+
+/* #3 Uniform form fields across all forms (inputs, selects, textareas) */
+.entity-form .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.entity-form .form-field select,
+.entity-form .form-field textarea,
+.ds-modal-form .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.ds-modal-form .form-field select,
+.ds-modal-form .form-field textarea,
+.split-expense-form .form-field input:not([type="checkbox"]):not([type="radio"]),
+.split-expense-form .form-field select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #cdd8e6;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #13223b;
+  font: inherit;
+  font-size: 0.86rem;
+  padding: 8px 11px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.entity-form .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.entity-form .form-field select,
+.ds-modal-form .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.ds-modal-form .form-field select,
+.split-expense-form .form-field input:not([type="checkbox"]):not([type="radio"]),
+.split-expense-form .form-field select {
+  min-height: 38px;
+}
+
+.entity-form .form-field textarea,
+.ds-modal-form .form-field textarea {
+  min-height: 76px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.entity-form .form-field input:focus,
+.entity-form .form-field select:focus,
+.entity-form .form-field textarea:focus,
+.ds-modal-form .form-field input:focus,
+.ds-modal-form .form-field select:focus,
+.ds-modal-form .form-field textarea:focus {
+  outline: none;
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+body[data-theme="dark"] .entity-form .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+body[data-theme="dark"] .entity-form .form-field select,
+body[data-theme="dark"] .entity-form .form-field textarea,
+body[data-theme="dark"] .ds-modal-form .form-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+body[data-theme="dark"] .ds-modal-form .form-field select,
+body[data-theme="dark"] .ds-modal-form .form-field textarea,
+body[data-theme="dark"] .split-expense-form .form-field input:not([type="checkbox"]):not([type="radio"]),
+body[data-theme="dark"] .split-expense-form .form-field select {
+  background: #172338;
+  border-color: #2c3e5a;
+  color: #e6eefc;
+}
+
+/* #5 Compact single-row Overview Month + Year + M/Y toggle */
+.ov-date-toolbar {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.ov-calendar-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  width: auto !important;
+}
+
+.ov-cal-select.is-month {
+  width: 68px;
+  min-width: 62px;
+  height: 34px;
+  padding: 0 6px;
+  font-size: 0.8rem;
+}
+
+.ov-cal-select.is-year {
+  width: 72px;
+  min-width: 66px;
+  height: 34px;
+  padding: 0 6px;
+  font-size: 0.8rem;
+}
+
+.ov-period-switch.ov-period-compact {
+  display: inline-flex !important;
+  width: auto !important;
+  padding: 2px !important;
+  gap: 2px !important;
+  flex: 0 0 auto !important;
+}
+
+.ov-period-switch.ov-period-compact .ov-period-btn {
+  min-width: 32px !important;
+  width: 32px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  font-size: 0.78rem !important;
+  font-weight: 700 !important;
+  border-radius: 999px !important;
+  display: inline-grid !important;
+  place-items: center !important;
+  flex: 0 0 auto !important;
+}
+
+/* #7 Reminder Repeat & Countdown Pills */
+.rem-countdown-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: #e8f1ff;
+  color: #1d5bd6;
+}
+
+.rem-countdown-pill.is-soon {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.rem-countdown-pill.is-overdue {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.rem-repeat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  background: #eef7f2;
+  color: #166534;
+}
+
+body[data-theme="dark"] .rem-countdown-pill {
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+}
+
+body[data-theme="dark"] .rem-countdown-pill.is-soon {
+  background: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+body[data-theme="dark"] .rem-countdown-pill.is-overdue {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+
+body[data-theme="dark"] .rem-repeat-pill {
+  background: rgba(22, 163, 74, 0.18);
+  color: #86efac;
+}
+
+.rem-push-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  border: 1px solid #d5e2f2;
+  background: #f4f8ff;
+  font-size: 0.83rem;
+}
+
+body[data-theme="dark"] .rem-push-bar {
+  background: #14223a;
+  border-color: #293e60;
+}
+
+@media (max-width: 640px) {
+  .unsaved-dialog-footer {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+  .unsaved-dialog-footer > button {
+    width: 100% !important;
+    justify-content: center !important;
+  }
+  .unsaved-dialog-footer > button.primary-button {
+    grid-column: 1 / -1 !important;
+  }
+
+  .ov-date-toolbar {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap !important;
+  }
+  .ov-calendar-controls {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .ov-cal-select.is-month,
+  .ov-cal-select.is-year {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
+  .ov-period-switch.ov-period-compact {
+    flex: 0 0 auto !important;
+  }
+}

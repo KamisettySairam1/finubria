@@ -2,12 +2,14 @@ import type { LifecycleRecord } from "../../shared/lifecycle";
 
 export type ReminderStatus = "open" | "completed";
 export type ReminderRecipientType = "self" | "other";
+export type ReminderRepeatMode = "once" | "daily" | "weekly" | "monthly";
 
 export type ReminderRecord = LifecycleRecord & {
   id: number;
   title: string;
   notes: string;
   due_at: string;
+  repeat_mode?: ReminderRepeatMode;
   recipient_type?: ReminderRecipientType;
   recipient_name?: string;
   recipient_email?: string;
@@ -20,6 +22,7 @@ export type ReminderInput = {
   title: string;
   notes: string;
   due_at: string;
+  repeat_mode?: ReminderRepeatMode;
   recipient_type: ReminderRecipientType;
   recipient_name?: string;
   recipient_email?: string;
