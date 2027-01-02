@@ -13,6 +13,24 @@ import {
   type AssistantMessageRecord,
 } from "./api";
 
+const AI_GREETINGS = [
+  "Hey {name}! Curious where your money went this month?",
+  "Hi {name}! Ready to check your savings pace, loans, or budgets?",
+  "Welcome back, {name}! Want a quick pulse check on your finances?",
+  "Hey {name}! Ask me about your balances, GST, tax slabs, or RBI updates.",
+  "Hi {name}! Need help deciding a spend or planning an EMI?",
+  "Hello {name}! Want to see your net worth snapshot or upcoming reminders?",
+  "Hey {name}! Thinking about an investment or loan prepayment? Let's run the math.",
+  "Hi {name}! Ask anything — from your monthly budget to everyday finance news.",
+];
+
+function pickRandomGreeting(displayName?: string): string {
+  const rawFirst = (displayName || "").trim().split(/\s+/)[0];
+  const name = rawFirst || "there";
+  const template = AI_GREETINGS[Math.floor(Math.random() * AI_GREETINGS.length)];
+  return template.replace("{name}", name);
+}
+
 const quickPrompts = [
   "What is my net position?",
   "Monitor my investments",
@@ -114,7 +132,7 @@ type PendingExchange = {
 };
 
 export function FloatingAiAssistant() {
-  const { csrfToken } = useSession();
+  const { user, csrfToken } = useSession();
   const { getMeta } = useFeatureConfig();
   const aiMeta = getMeta("ai_assistant");
   const aiName = String(aiMeta.display_name || "Finubria AI");
@@ -126,6 +144,7 @@ export function FloatingAiAssistant() {
   const [insights, setInsights] = useState<AssistantInsights | null>(null);
   // Start every AI session fresh — past conversations live cleanly inside the History tab
   const [sessionMessages, setSessionMessages] = useState<AssistantMessageRecord[]>([]);
+  const [greeting, setGreeting] = useState<string>(() => pickRandomGreeting(user?.display_name));
   const [history, setHistory] = useState<AssistantMessageRecord[]>([]);
   const [expandedHistoryId, setExpandedHistoryId] = useState<string | number | null>(null);
   const [thoughtsById, setThoughtsById] = useState<Record<string | number, string[]>>({});
@@ -158,11 +177,12 @@ export function FloatingAiAssistant() {
 
   useEffect(() => {
     if (!open) return;
+    setGreeting(pickRandomGreeting(user?.display_name));
     const controller = new AbortController();
     void getAssistantInsights(controller.signal).then(setInsights, () => {});
     void getAssistantHistory(controller.signal).then(setHistory, () => {});
     return () => controller.abort();
-  }, [open]);
+  }, [open, user?.display_name]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -394,17 +414,16 @@ export function FloatingAiAssistant() {
                           style={{ fontSize: 12 }}
                           onClick={() => {
                             setSessionMessages([]);
+                            setGreeting(pickRandomGreeting(user?.display_name));
                             setError(null);
                           }}
                         >
-                          + Start fresh session
+                          + New chat
                         </button>
                       </div>
                     )}
                     {sessionMessages.length === 0 && !pending && (
-                      <div className="ai-msg assistant">
-                        Hi! This is a fresh session. Ask me about your Finubria finances, loans, budgets, tax/GST, RBI policies, or general finance news.
-                      </div>
+                      <div className="ai-msg assistant">{greeting}</div>
                     )}
                     {sessionMessages.map((item) => {
                       const savedSteps = thoughtsById[item.id];

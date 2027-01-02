@@ -13,6 +13,7 @@ import {
   type NoteItem,
   type NoteUsage,
 } from "../features/notes/api";
+import { getSwr, setSwr } from "../shared/swrCache";
 
 const SubscriptionsModal = lazy(() =>
   import("../features/subscriptions/SubscriptionsModal").then((m) => ({
@@ -79,17 +80,21 @@ export function NotesPage() {
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
 
-  const [notes, setNotes] = useState<NoteItem[]>([]);
-  const [usage, setUsage] = useState<NoteUsage>({
-    used: 0,
-    max_notes: 10,
-    is_unlimited: false,
-    can_create: true,
-    remaining: 10,
-    plan_name: "Free",
-    plan_slug: "free",
-  });
-  const [loading, setLoading] = useState(true);
+  const cachedNotes = getSwr<{ results: NoteItem[]; usage: NoteUsage }>("notes");
+  const [notes, setNotes] = useState<NoteItem[]>(() => cachedNotes?.results ?? []);
+  const [usage, setUsage] = useState<NoteUsage>(
+    () =>
+      cachedNotes?.usage ?? {
+        used: 0,
+        max_notes: 10,
+        is_unlimited: false,
+        can_create: true,
+        remaining: 10,
+        plan_name: "Free",
+        plan_slug: "free",
+      },
+  );
+  const [loading, setLoading] = useState(() => !cachedNotes);
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | "new" | null>(null);
   const [mobileEditorOpen, setMobileEditorOpen] = useState(false);
@@ -118,6 +123,7 @@ export function NotesPage() {
       const data = await fetchNotes(q);
       setNotes(data.results || []);
       if (data.usage) setUsage(data.usage);
+      if (!q) setSwr("notes", { results: data.results || [], usage: data.usage });
       if (!keepSelection) return;
       setSelectedId((curr) => {
         if (curr === "new") return "new";

@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
+import { MediaPreviewModal, type PreviewMediaItem } from "../components/ui/MediaPreviewModal";
+import { useCustomAlert } from "../components/ui/CustomAlertService";
+import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
-import { useCustomAlert } from "../components/ui/CustomAlertService";
-import { MediaPreviewModal, type PreviewMediaItem } from "../components/ui/MediaPreviewModal";
 import { apiRequest } from "../shared/api";
+import { getSwr, setSwr } from "../shared/swrCache";
 
 type Thread = {
   id: string;
@@ -17,18 +20,26 @@ type Thread = {
   unread_count: number;
 };
 
+type PendingFile = {
+  name: string;
+  mime: string;
+  size: number;
+  dataUrl: string;
+};
+
 type Message = {
   id: string;
-  display_id: string;
   sender_username: string;
-  sender_display_id: string;
+  sender_display_name: string;
   is_mine: boolean;
   text: string;
   has_attachment?: boolean;
   attachment_name?: string;
   attachment_mime?: string;
-  attachment_size?: number;
   created_at: string;
+  // Client-only optimistic send tracking (cleared cleanly on refresh)
+  localStatus?: "sending" | "failed";
+  retryPayload?: { text: string; file: PendingFile | null };
 };
 
 type LookupResult = {
@@ -36,7 +47,6 @@ type LookupResult = {
   username?: string;
   display_name?: string;
   display_id?: string;
-  avatar_url?: string;
   existing_thread_id?: string | null;
   detail: string;
 };
@@ -59,26 +69,39 @@ function formatTime(iso: string): string {
 }
 
 export function MessagesPage() {
-  const { csrfToken } = useSession();
+  const { csrfToken, user } = useSession();
   const { getMeta } = useFeatureConfig();
   const meta = getMeta("messages");
   const { showAlert } = useCustomAlert();
-  const [searchParams] = useSearchParams();
-  const [threads, setThreads] = useState<Thread[]>([]);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [threads, setThreads] = useState<Thread[]>(() => getSwr<Thread[]>("messages:threads") ?? []);
+  const [chatSearch, setChatSearch] = useState("");
   const [active, setActive] = useState<Thread | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
+  const [redisActive, setRedisActive] = useState(false);
 
-  const [newUsername, setNewUsername] = useState(() => searchParams.get("to") || "");
+  // "+ New chat" popup modal
+  const [newChatOpen, setNewChatOpen] = useState(false);
+  const [newUsername, setNewUsername] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [lookup, setLookup] = useState<LookupResult | null>(null);
   const [startingChat, setStartingChat] = useState(false);
 
-  const [pendingFile, setPendingFile] = useState<{ name: string; mime: string; size: number; dataUrl: string } | null>(null);
+  const [pendingFile, setPendingFile] = useState<PendingFile | null>(null);
   const [previewMedia, setPreviewMedia] = useState<PreviewMediaItem | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const signalVersionRef = useRef<string | null>(null);
+  const handledToRef = useRef<string>("");
+
+  const closeNewChat = useCallback(() => {
+    setNewChatOpen(false);
+    setLookup(null);
+    setNewUsername("");
+  }, []);
+  useModalScrollLock(newChatOpen, closeNewChat);
 
   // Hide floating Calculator & AI FABs on mobile while inside active DM chat
   useEffect(() => {
@@ -92,75 +115,149 @@ export function MessagesPage() {
     };
   }, [active]);
 
-  async function loadThreads(signal?: AbortSignal) {
+  const loadThreads = useCallback(async (signal?: AbortSignal): Promise<Thread[]> => {
     try {
       const list = await apiRequest<Thread[]>("/messaging/threads/", { signal });
       setThreads(list);
-      const targetUser = (searchParams.get("to") || "").trim().toLowerCase();
-      if (targetUser) {
-        const match = list.find((t) => t.partner_username.toLowerCase() === targetUser);
-        if (match) setActive(match);
-      } else if (!active && list.length > 0 && window.innerWidth > 860) {
-        setActive(list[0]);
-      }
+      setSwr("messages:threads", list);
+      return list;
     } catch {
-      // ignore transient error
+      return [];
     }
-  }
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
     void loadThreads(controller.signal);
     return () => controller.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadThreads]);
+
+  // Auto-verify & open chat when arriving via /messages?to=<username>&prefill=Hi! (e.g. from Recovery Agents)
+  useEffect(() => {
+    const rawTo = (searchParams.get("to") || "").trim().replace(/^@/, "");
+    const prefill = searchParams.get("prefill") || "";
+    if (!rawTo || handledToRef.current === rawTo.toLowerCase()) return;
+    handledToRef.current = rawTo.toLowerCase();
+
+    void (async () => {
+      try {
+        const verified = await apiRequest<LookupResult>(
+          `/messaging/lookup/?username=${encodeURIComponent(rawTo)}`,
+        );
+        if (!verified.found || !verified.username) {
+          showAlert(verified.detail || `User '@${rawTo}' does not exist.`, "warning");
+          return;
+        }
+        const thread = await apiRequest<Thread>("/messaging/threads/", {
+          method: "POST",
+          csrfToken,
+          body: { recipient_username: verified.username },
+        });
+        setThreads((curr) => {
+          const exists = curr.some((t) => t.id === thread.id);
+          return exists ? curr.map((t) => (t.id === thread.id ? thread : t)) : [thread, ...curr];
+        });
+        setActive(thread);
+        if (prefill) setDraft(prefill);
+        searchParams.delete("to");
+        searchParams.delete("prefill");
+        setSearchParams(searchParams, { replace: true });
+      } catch (err) {
+        showAlert(err instanceof Error ? err.message : "Could not open chat with this user.", "error");
+      }
+    })();
+  }, [searchParams, setSearchParams, csrfToken, showAlert]);
+
+  const fetchMessages = useCallback(async (threadId: string, signal?: AbortSignal) => {
+    try {
+      const serverMsgs = await apiRequest<Message[]>(
+        `/messaging/threads/${threadId}/messages/`,
+        { signal },
+      );
+      setMessages((curr) => {
+        // Keep any in-flight or failed optimistic bubbles visible until sent or refreshed
+        const localOnly = curr.filter((m) => m.localStatus === "sending" || m.localStatus === "failed");
+        return [...serverMsgs, ...localOnly];
+      });
+    } catch {
+      // ignore transient poll errors
+    }
   }, []);
 
+  // Load initial messages & run lightweight Redis-backed real-time signal polling
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      setMessages([]);
+      setRedisActive(false);
+      signalVersionRef.current = null;
+      return;
+    }
+    const threadId = active.id;
     const controller = new AbortController();
-    const fetchMsgs = () => {
-      void apiRequest<Message[]>(`/messaging/threads/${active.id}/messages/`, {
-        signal: controller.signal,
-      }).then((list) => {
-        setMessages(list);
-        setThreads((curr) =>
-          curr.map((t) => (t.id === active.id ? { ...t, unread_count: 0 } : t)),
+    let cancelled = false;
+    signalVersionRef.current = null;
+
+    void fetchMessages(threadId, controller.signal);
+
+    const checkSignal = async () => {
+      if (cancelled || document.visibilityState !== "visible") return;
+      try {
+        const sig = await apiRequest<{ version: string; redis_active: boolean }>(
+          `/messaging/threads/${threadId}/signal/`,
+          { signal: controller.signal },
         );
-      }, () => {});
+        if (cancelled) return;
+        setRedisActive(Boolean(sig.redis_active));
+        if (signalVersionRef.current !== null && sig.version !== signalVersionRef.current) {
+          await fetchMessages(threadId, controller.signal);
+          void loadThreads(controller.signal);
+        }
+        signalVersionRef.current = sig.version;
+      } catch {
+        // ignore transient network errors
+      }
     };
-    fetchMsgs();
-    const timer = window.setInterval(fetchMsgs, 6_000);
+
+    void checkSignal();
+    const timer = window.setInterval(() => void checkSignal(), 2000);
     return () => {
+      cancelled = true;
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [active?.id]);
+  }, [active?.id, fetchMessages, loadThreads]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, active?.id]);
 
-  async function handleVerify(e?: FormEvent) {
-    if (e) e.preventDefault();
-    const clean = newUsername.trim().replace(/^@/, "");
-    if (!clean) {
-      showAlert("Enter a username to verify.", "warning");
-      return;
-    }
+  const filteredThreads = useMemo(() => {
+    const q = chatSearch.trim().toLowerCase();
+    if (!q) return threads;
+    return threads.filter(
+      (t) =>
+        t.partner_display_name.toLowerCase().includes(q) ||
+        t.partner_username.toLowerCase().includes(q) ||
+        (t.last_message?.preview || "").toLowerCase().includes(q),
+    );
+  }, [threads, chatSearch]);
+
+  async function handleVerify(e: FormEvent) {
+    e.preventDefault();
+    const cleaned = newUsername.trim().replace(/^@/, "");
+    if (!cleaned) return;
     setVerifying(true);
     setLookup(null);
     try {
-      const res = await apiRequest<LookupResult>(`/messaging/lookup/?username=${encodeURIComponent(clean)}`);
+      const res = await apiRequest<LookupResult>(
+        `/messaging/lookup/?username=${encodeURIComponent(cleaned)}`,
+      );
       setLookup(res);
-      if (res.found) {
-        showAlert(res.detail, "success");
-      } else {
-        showAlert(res.detail, "warning");
-      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not verify username.";
-      setLookup({ found: false, detail: msg });
-      showAlert(msg, "error");
+      setLookup({
+        found: false,
+        detail: err instanceof Error ? err.message : "Could not verify username.",
+      });
     } finally {
       setVerifying(false);
     }
@@ -172,81 +269,133 @@ export function MessagesPage() {
     try {
       const thread = await apiRequest<Thread>("/messaging/threads/", {
         method: "POST",
-        body: { recipient_username: lookup.username },
         csrfToken,
+        body: { recipient_username: lookup.username },
       });
-      setThreads((curr) => (curr.some((t) => t.id === thread.id) ? curr : [thread, ...curr]));
+      setThreads((curr) => {
+        const exists = curr.some((t) => t.id === thread.id);
+        return exists ? curr.map((t) => (t.id === thread.id ? thread : t)) : [thread, ...curr];
+      });
       setActive(thread);
-      setNewUsername("");
-      setLookup(null);
-      showAlert(`Chat opened with @${thread.partner_username}.`, "success");
+      closeNewChat();
     } catch (err) {
-      showAlert(err instanceof Error ? err.message : "Could not start chat.", "error");
+      showAlert(err instanceof Error ? err.message : "Could not open chat.", "error");
     } finally {
       setStartingChat(false);
     }
+  }
+
+  async function dispatchOptimisticSend(
+    threadId: string,
+    tempId: string,
+    text: string,
+    file: PendingFile | null,
+  ) {
+    try {
+      const body: Record<string, unknown> = { body: text };
+      if (file) {
+        body.attachment_data = file.dataUrl;
+        body.attachment_name = file.name;
+        body.attachment_mime = file.mime;
+        body.attachment_size = file.size;
+      }
+      const saved = await apiRequest<Message>(`/messaging/threads/${threadId}/messages/`, {
+        method: "POST",
+        csrfToken,
+        body,
+      });
+      setMessages((curr) =>
+        curr.map((m) => (m.id === tempId ? { ...saved } : m)),
+      );
+      setThreads((curr) =>
+        curr.map((t) =>
+          t.id === threadId
+            ? {
+                ...t,
+                last_message: {
+                  preview: saved.text || `📎 ${saved.attachment_name || "Attachment"}`,
+                  sender_username: saved.sender_username,
+                  created_at: saved.created_at,
+                },
+              }
+            : t,
+        ),
+      );
+    } catch {
+      setMessages((curr) =>
+        curr.map((m) => (m.id === tempId ? { ...m, localStatus: "failed" } : m)),
+      );
+    }
+  }
+
+  function handleSend(e: FormEvent) {
+    e.preventDefault();
+    if (!active) return;
+    const text = draft.trim();
+    const file = pendingFile;
+    if (!text && !file) return;
+
+    const tempId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimistic: Message = {
+      id: tempId,
+      sender_username: user?.username || "me",
+      sender_display_name: user?.display_name || "You",
+      is_mine: true,
+      text,
+      has_attachment: Boolean(file),
+      attachment_name: file?.name,
+      attachment_mime: file?.mime,
+      created_at: new Date().toISOString(),
+      localStatus: "sending",
+      retryPayload: { text, file },
+    };
+
+    // Push immediately into UI & clear composer so chat feels instant!
+    setMessages((curr) => [...curr, optimistic]);
+    setDraft("");
+    setPendingFile(null);
+    if (fileRef.current) fileRef.current.value = "";
+
+    // Send & store in background
+    void dispatchOptimisticSend(active.id, tempId, text, file);
+  }
+
+  function handleRetry(msg: Message) {
+    if (!active || !msg.retryPayload) return;
+    setMessages((curr) =>
+      curr.map((m) => (m.id === msg.id ? { ...m, localStatus: "sending" } : m)),
+    );
+    void dispatchOptimisticSend(
+      active.id,
+      msg.id,
+      msg.retryPayload.text,
+      msg.retryPayload.file,
+    );
   }
 
   async function handlePickFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 3 * 1024 * 1024) {
-      showAlert("Max attachment size is 3 MB.", "warning");
+      showAlert("Max file size is 3 MB.", "warning");
       e.target.value = "";
       return;
     }
     try {
       const dataUrl = await readAsDataUrl(file);
-      setPendingFile({ name: file.name, mime: file.type || "application/octet-stream", size: file.size, dataUrl });
-    } catch {
-      showAlert("Could not read selected file.", "error");
-    }
-  }
-
-  async function handleSend(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!active || (!draft.trim() && !pendingFile)) return;
-    setSending(true);
-    try {
-      const body: Record<string, unknown> = { body: draft.trim() };
-      if (pendingFile) {
-        body.attachment_data = pendingFile.dataUrl;
-        body.attachment_name = pendingFile.name;
-        body.attachment_mime = pendingFile.mime;
-        body.attachment_size = pendingFile.size;
-      }
-      const msg = await apiRequest<Message>(`/messaging/threads/${active.id}/messages/`, {
-        method: "POST",
-        body,
-        csrfToken,
+      setPendingFile({
+        name: file.name,
+        mime: file.type || "application/octet-stream",
+        size: file.size,
+        dataUrl,
       });
-      setMessages((curr) => [...curr, msg]);
-      setThreads((curr) =>
-        curr.map((t) =>
-          t.id === active.id
-            ? {
-                ...t,
-                last_message: {
-                  preview: msg.text || `📎 ${msg.attachment_name || "Attachment"}`,
-                  sender_username: msg.sender_username,
-                  created_at: msg.created_at,
-                },
-              }
-            : t,
-        ),
-      );
-      setDraft("");
-      setPendingFile(null);
-      if (fileRef.current) fileRef.current.value = "";
-    } catch (err) {
-      showAlert(err instanceof Error ? err.message : "Could not send message.", "error");
-    } finally {
-      setSending(false);
+    } catch {
+      showAlert("Could not read file.", "error");
     }
   }
 
   async function openAttachment(msg: Message) {
-    if (!active) return;
+    if (!active || msg.localStatus) return;
     try {
       const res = await apiRequest<{ name: string; mime: string; data_url: string }>(
         `/messaging/threads/${active.id}/messages/${msg.id}/attachment/`,
@@ -267,23 +416,48 @@ export function MessagesPage() {
             Private, encrypted 1-on-1 chats with verified Finubria members.
           </p>
         </div>
+        <div className="page-heading-actions" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => {
+              setLookup(null);
+              setNewUsername("");
+              setNewChatOpen(true);
+            }}
+          >
+            + New chat
+          </button>
+        </div>
       </section>
 
       <div className={`wa-shell${active ? " has-active" : ""}`}>
-        {/* Left: Chat list first, New chat + Verify below */}
+        {/* Left: Search chats + Conversation list */}
         <aside className="panel wa-sidebar">
           <div className="wa-sidebar-head">
             <strong>Chats</strong>
-            <span className="display-id-pill">{threads.length}</span>
+            <span className="display-id-pill">{filteredThreads.length}</span>
+          </div>
+
+          <div className="wa-sidebar-search">
+            <input
+              type="search"
+              placeholder="Search chats…"
+              aria-label="Search chats"
+              value={chatSearch}
+              onChange={(e) => setChatSearch(e.target.value)}
+            />
           </div>
 
           <div className="wa-thread-list">
-            {threads.length === 0 ? (
+            {filteredThreads.length === 0 ? (
               <p className="approval-meta" style={{ padding: "12px 14px" }}>
-                No conversations yet. Start a new chat below.
+                {chatSearch
+                  ? "No matching conversations."
+                  : "No conversations yet. Click + New chat above to start one."}
               </p>
             ) : (
-              threads.map((t) => {
+              filteredThreads.map((t) => {
                 const initials = (t.partner_display_name || t.partner_username).slice(0, 2).toUpperCase();
                 return (
                   <button
@@ -308,45 +482,6 @@ export function MessagesPage() {
               })
             )}
           </div>
-
-          <div className="wa-new-chat-box">
-            <strong>New chat</strong>
-            <form className="wa-verify-form" data-ignore-unsaved="true" onSubmit={(e) => void handleVerify(e)}>
-              <input
-                type="text"
-                placeholder="Enter @username"
-                value={newUsername}
-                onChange={(e) => {
-                  setNewUsername(e.target.value);
-                  if (lookup) setLookup(null);
-                }}
-                aria-label="Username to chat with"
-              />
-              <button type="submit" className="secondary-button" disabled={verifying || !newUsername.trim()}>
-                {verifying ? "Checking…" : "Verify"}
-              </button>
-            </form>
-            {lookup && (
-              <div className={`wa-lookup-card${lookup.found ? " is-ok" : " is-err"}`}>
-                <p style={{ margin: 0, fontSize: 12.5 }}>{lookup.detail}</p>
-                {lookup.found && (
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 8 }}>
-                    <span style={{ fontSize: 12.5, fontWeight: 700 }}>
-                      {lookup.display_name} (@{lookup.username})
-                    </span>
-                    <button
-                      type="button"
-                      className="primary-button"
-                      disabled={startingChat}
-                      onClick={() => void handleStartVerifiedChat()}
-                    >
-                      {startingChat ? "Opening…" : "Open chat"}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
         </aside>
 
         {/* Right: Conversation pane */}
@@ -354,7 +489,7 @@ export function MessagesPage() {
           {!active ? (
             <div className="wa-empty">
               <h3>Select a chat or start a new one</h3>
-              <p className="approval-meta">Verify any member's username on the left to open an encrypted chat.</p>
+              <p className="approval-meta">Click <strong>+ New chat</strong> at the top to verify a member and message instantly.</p>
             </div>
           ) : (
             <>
@@ -372,7 +507,14 @@ export function MessagesPage() {
                 </span>
                 <div className="wa-header-text">
                   <strong>{active.partner_display_name}</strong>
-                  <small>@{active.partner_username} · Encrypted</small>
+                  <small>
+                    @{active.partner_username} ·{" "}
+                    {redisActive ? (
+                      <span className="wa-live-tag">● Live</span>
+                    ) : (
+                      "Encrypted"
+                    )}
+                  </small>
                 </div>
               </header>
 
@@ -383,8 +525,21 @@ export function MessagesPage() {
                   </p>
                 ) : (
                   messages.map((m) => (
-                    <div key={m.id} className={`wa-bubble-row${m.is_mine ? " is-mine" : ""}`}>
-                      <div className="wa-bubble">
+                    <div
+                      key={m.id}
+                      className={`wa-bubble-row${m.is_mine ? " is-mine" : ""}${m.localStatus === "failed" ? " is-failed" : ""}`}
+                    >
+                      {m.localStatus === "failed" && (
+                        <button
+                          type="button"
+                          className="wa-retry-btn"
+                          onClick={() => handleRetry(m)}
+                          title="Retry sending message"
+                        >
+                          ↻ Retry
+                        </button>
+                      )}
+                      <div className={`wa-bubble${m.localStatus === "failed" ? " is-failed" : m.localStatus === "sending" ? " is-sending" : ""}`}>
                         {m.has_attachment && (
                           <button
                             type="button"
@@ -398,7 +553,13 @@ export function MessagesPage() {
                           </button>
                         )}
                         {m.text && <p>{m.text}</p>}
-                        <small>{formatTime(m.created_at)}</small>
+                        <small>
+                          {m.localStatus === "failed"
+                            ? "Failed to send"
+                            : m.localStatus === "sending"
+                              ? "Sending…"
+                              : formatTime(m.created_at)}
+                        </small>
                       </div>
                     </div>
                   ))
@@ -413,7 +574,7 @@ export function MessagesPage() {
                 </div>
               )}
 
-              <form className="chat-composer wa-composer" data-ignore-unsaved="true" onSubmit={(e) => void handleSend(e)}>
+              <form className="chat-composer wa-composer" data-ignore-unsaved="true" onSubmit={handleSend}>
                 <input
                   ref={fileRef}
                   type="file"
@@ -436,14 +597,74 @@ export function MessagesPage() {
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                 />
-                <button type="submit" className="primary-button wa-send-btn" disabled={sending || (!draft.trim() && !pendingFile)}>
-                  {sending ? "…" : "Send"}
+                <button type="submit" className="primary-button wa-send-btn" disabled={!draft.trim() && !pendingFile}>
+                  Send
                 </button>
               </form>
             </>
           )}
         </section>
       </div>
+
+      {/* "+ New chat" Modal Popup */}
+      {newChatOpen &&
+        createPortal(
+          <div className="ds-modal-backdrop" role="dialog" aria-modal="true" onClick={closeNewChat}>
+            <div className="ds-modal" style={{ maxWidth: 430, width: "calc(100vw - 28px)" }} onClick={(e) => e.stopPropagation()}>
+              <div className="ds-modal-header">
+                <h2>Start a new chat</h2>
+                <button className="icon-close-button" type="button" aria-label="Close" onClick={closeNewChat}>
+                  ×
+                </button>
+              </div>
+              <div className="ds-modal-body" style={{ display: "grid", gap: 12 }}>
+                <form className="wa-verify-form" data-ignore-unsaved="true" onSubmit={(e) => void handleVerify(e)}>
+                  <input
+                    type="text"
+                    placeholder="Enter Finubria @username"
+                    value={newUsername}
+                    onChange={(e) => {
+                      setNewUsername(e.target.value);
+                      if (lookup) setLookup(null);
+                    }}
+                    aria-label="Username to verify"
+                    autoFocus
+                  />
+                  <button type="submit" className="primary-button" disabled={verifying || !newUsername.trim()}>
+                    {verifying ? "Checking…" : "Verify"}
+                  </button>
+                </form>
+
+                {lookup && (
+                  <div className={`wa-lookup-card${lookup.found ? " is-ok" : " is-err"}`}>
+                    <p style={{ margin: 0, fontSize: 13 }}>{lookup.detail}</p>
+                    {lookup.found && (
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+                        <span style={{ fontSize: 13, fontWeight: 700 }}>
+                          {lookup.display_name} (@{lookup.username})
+                        </span>
+                        <button
+                          type="button"
+                          className="primary-button"
+                          disabled={startingChat}
+                          onClick={() => void handleStartVerifiedChat()}
+                        >
+                          {startingChat ? "Opening…" : "Open chat"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="ds-modal-footer">
+                <button type="button" className="secondary-button" onClick={closeNewChat}>
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       <MediaPreviewModal media={previewMedia} onClose={() => setPreviewMedia(null)} />
     </>

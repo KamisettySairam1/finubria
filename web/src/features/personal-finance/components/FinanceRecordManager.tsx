@@ -11,6 +11,7 @@ import {
   LifecycleRowActions,
 } from "../../../components/ui/LifecycleControls";
 import { personalFinancePage } from "../metadata";
+import { getSwr, setSwr } from "../../../shared/swrCache";
 import {
   filterLifecycleRecords,
   replaceVersion,
@@ -79,8 +80,9 @@ export function FinanceRecordManager<
   const { csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
-  const [records, setRecords] = useState<RecordType[]>([]);
-  const [loading, setLoading] = useState(true);
+  const swrKey = `finance:${recordLabel}`;
+  const [records, setRecords] = useState<RecordType[]>(() => getSwr<RecordType[]>(swrKey) ?? []);
+  const [loading, setLoading] = useState(() => !getSwr<RecordType[]>(swrKey));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -94,12 +96,15 @@ export function FinanceRecordManager<
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
+    const hasCache = Boolean(getSwr<RecordType[]>(swrKey));
+    if (!hasCache) setLoading(true);
     setLoadError(null);
     try {
-      setRecords(await listRecords(signal));
+      const list = await listRecords(signal);
+      setRecords(list);
+      setSwr(swrKey, list);
     } catch (requestError) {
-      if (!signal?.aborted) {
+      if (!signal?.aborted && !hasCache) {
         setLoadError(
           requestError instanceof Error
             ? requestError.message
@@ -109,7 +114,7 @@ export function FinanceRecordManager<
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [listRecords]);
+  }, [listRecords, swrKey]);
 
   useEffect(() => {
     const controller = new AbortController();

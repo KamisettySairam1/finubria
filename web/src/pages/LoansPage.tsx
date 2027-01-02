@@ -27,6 +27,7 @@ import {
 } from "../features/loans/loanCatalog";
 import { apiRequest } from "../shared/api";
 import { formatMoney } from "../shared/formatters";
+import { getSwr, setSwr } from "../shared/swrCache";
 import { createLoan, deleteLoan, listLoans, updateLoan } from "../features/loans/api";
 import {
   loanChangeReasonSuggestions,
@@ -81,8 +82,8 @@ export function LoansPage() {
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const formRef = useRef<HTMLDivElement>(null);
-  const [loans, setLoans] = useState<LoanRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loans, setLoans] = useState<LoanRecord[]>(() => getSwr<LoanRecord[]>("loans") ?? []);
+  const [loading, setLoading] = useState(() => !getSwr<LoanRecord[]>("loans"));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [editingLoan, setEditingLoan] = useState<LoanRecord | null>(null);
@@ -98,12 +99,15 @@ export function LoansPage() {
   const [scheduleLoan, setScheduleLoan] = useState<LoanRecord | null>(null);
 
   async function load(signal?: AbortSignal) {
-    setLoading(true);
+    const hasCache = Boolean(getSwr<LoanRecord[]>("loans"));
+    if (!hasCache) setLoading(true);
     setLoadError(null);
     try {
-      setLoans(await listLoans(signal));
+      const list = await listLoans(signal);
+      setLoans(list);
+      setSwr("loans", list);
     } catch (requestError) {
-      if (!signal?.aborted) {
+      if (!signal?.aborted && !hasCache) {
         setLoadError(requestError instanceof Error ? requestError.message : "Loans could not be loaded.");
       }
     } finally {

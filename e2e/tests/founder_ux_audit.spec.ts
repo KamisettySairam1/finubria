@@ -367,7 +367,8 @@ test.describe("Founder UX & Responsive Audit (Desktop + Tablet + Mobile)", () =>
   test("AI Assistant opens fresh session and isolates past chats in History tab", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: /Open Finubria AI/i }).click();
-    await expect(page.getByText("This is a fresh session")).toBeVisible();
+    await expect(page.locator(".ai-msg.assistant").first()).toBeVisible();
+    await expect(page.getByText("This is a fresh session")).toHaveCount(0);
     await expect(page.getByText("Old test question")).toBeHidden();
     await page.getByRole("tab", { name: /History \(1\)/i }).click();
     await expect(page.getByText("Old test question")).toBeVisible();

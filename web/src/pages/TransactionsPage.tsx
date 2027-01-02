@@ -22,6 +22,7 @@ import {
 } from "../features/transactions/api";
 import { apiRequest } from "../shared/api";
 import { formatMoney } from "../shared/formatters";
+import { getSwr, setSwr } from "../shared/swrCache";
 
 const BulkImportModal = lazy(() =>
   import("../features/transactions/BulkImportModal").then((m) => ({ default: m.BulkImportModal })),
@@ -101,8 +102,10 @@ export function TransactionsPage() {
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const formPanelRef = useRef<HTMLDivElement>(null);
-  const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [transactions, setTransactions] = useState<TransactionRecord[]>(
+    () => getSwr<TransactionRecord[]>("transactions") ?? [],
+  );
+  const [loading, setLoading] = useState(() => !getSwr<TransactionRecord[]>("transactions"));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -133,12 +136,15 @@ export function TransactionsPage() {
   useModalScrollLock(decisionTarget !== null, closeDecisionModal);
 
   async function load(signal?: AbortSignal) {
-    setLoading(true);
+    const hasCache = Boolean(getSwr<TransactionRecord[]>("transactions"));
+    if (!hasCache) setLoading(true);
     setLoadError(null);
     try {
-      setTransactions(sortTransactions(await listTransactions(signal)));
+      const sorted = sortTransactions(await listTransactions(signal));
+      setTransactions(sorted);
+      setSwr("transactions", sorted);
     } catch (requestError) {
-      if (!signal?.aborted) {
+      if (!signal?.aborted && !hasCache) {
         setLoadError(requestError instanceof Error ? requestError.message : "Transactions could not be loaded.");
       }
     } finally {

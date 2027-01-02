@@ -1,5 +1,6 @@
 import { getApiBaseUrl } from "./apiBaseUrl";
 import { getAuthToken } from "./authToken";
+import { beginGlobalSync, endGlobalSync } from "./swrCache";
 
 export class ApiError extends Error {
   constructor(
@@ -94,6 +95,8 @@ export async function apiRequest<Response>(
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
   if (options.csrfToken) headers.set("X-CSRFToken", options.csrfToken);
 
+  const trackSync = !path.includes("/signal/");
+  if (trackSync) beginGlobalSync();
   let response: globalThis.Response;
   try {
     response = await fetch(`${getApiBaseUrl()}${path}`, {
@@ -104,12 +107,14 @@ export async function apiRequest<Response>(
       signal: options.signal,
     });
   } catch (error) {
+    if (trackSync) endGlobalSync();
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new ApiError(
       "We couldn't connect to the service. Check your connection and try again.",
       0,
     );
   }
+  if (trackSync) endGlobalSync();
 
   if (response.status === 204) return undefined as Response;
 

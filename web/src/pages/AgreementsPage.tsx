@@ -5,6 +5,7 @@ import { MoneyField } from "../components/ui/FormField";
 import { MediaPreviewModal, type PreviewMediaItem } from "../components/ui/MediaPreviewModal";
 import { apiRequest } from "../shared/api";
 import { formatMoney } from "../shared/formatters";
+import { getSwr, setSwr } from "../shared/swrCache";
 
 type MutualAgreementItem = {
   id: string;
@@ -40,8 +41,10 @@ const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 export function AgreementsPage() {
   const { csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
-  const [items, setItems] = useState<MutualAgreementItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<MutualAgreementItem[]>(
+    () => getSwr<MutualAgreementItem[]>("agreements") ?? [],
+  );
+  const [loading, setLoading] = useState(() => !getSwr<MutualAgreementItem[]>("agreements"));
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectId, setRejectId] = useState<string | null>(null);
@@ -64,6 +67,7 @@ export function AgreementsPage() {
   const [extPhoto, setExtPhoto] = useState<string>("");
   const [extPhotoMime, setExtPhotoMime] = useState<string>("image/jpeg");
   const [cameraActive, setCameraActive] = useState(false);
+  const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
@@ -77,17 +81,22 @@ export function AgreementsPage() {
 
   useEffect(() => stopCamera, [stopCamera]);
 
-  async function startCamera() {
+  async function startCamera(nextFacing: "environment" | "user" = facingMode) {
     try {
       if (!navigator.mediaDevices?.getUserMedia) {
         showAlert("Camera access is not available on this device. Use Upload photo instead.", "warning");
         return;
       }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" },
+        video: { facingMode: { ideal: nextFacing } },
         audio: false,
       });
       streamRef.current = stream;
+      setFacingMode(nextFacing);
       setCameraActive(true);
       window.setTimeout(() => {
         if (videoRef.current) {
@@ -98,6 +107,11 @@ export function AgreementsPage() {
     } catch {
       showAlert("Camera permission denied. Allow camera access or upload a photo.", "warning");
     }
+  }
+
+  function toggleCameraFacing() {
+    const next = facingMode === "environment" ? "user" : "environment";
+    void startCamera(next);
   }
 
   function capturePhoto() {
@@ -134,12 +148,16 @@ export function AgreementsPage() {
   }
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const hasCache = Boolean(getSwr<MutualAgreementItem[]>("agreements"));
+    if (!hasCache) setLoading(true);
     try {
       const data = await apiRequest<MutualAgreementItem[]>("/agreements/");
       setItems(data);
+      setSwr("agreements", data);
     } catch (err) {
-      showAlert(err instanceof Error ? err.message : "Could not load mutual agreements.", "error");
+      if (!hasCache) {
+        showAlert(err instanceof Error ? err.message : "Could not load mutual agreements.", "error");
+      }
     } finally {
       setLoading(false);
     }
@@ -285,10 +303,12 @@ export function AgreementsPage() {
             <h2>Create mutual agreement</h2>
             <p>Choose whether the other person is on Finubria or outside the app.</p>
           </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <div className="agr-party-toggle" role="tablist" aria-label="Agreement party type">
             <button
               type="button"
-              className={partyMode === "member" ? "primary-button" : "secondary-button"}
+              role="tab"
+              aria-selected={partyMode === "member"}
+              className={`agr-party-btn${partyMode === "member" ? " active" : ""}`}
               onClick={() => {
                 setPartyMode("member");
                 stopCamera();
@@ -298,13 +318,15 @@ export function AgreementsPage() {
             </button>
             <button
               type="button"
-              className={partyMode === "external" ? "primary-button" : "secondary-button"}
+              role="tab"
+              aria-selected={partyMode === "external"}
+              className={`agr-party-btn${partyMode === "external" ? " active" : ""}`}
               onClick={() => {
                 setPartyMode("external");
                 setMode("physical");
               }}
             >
-              External person (Outside app)
+              External person
             </button>
           </div>
         </div>
@@ -358,20 +380,23 @@ export function AgreementsPage() {
                 <span>Verification photo (encrypted in Finubria)</span>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                   {!cameraActive ? (
-                    <button type="button" className="secondary-button" onClick={() => void startCamera()}>
-                      📷 Open camera
+                    <button type="button" className="secondary-button agr-cam-btn" onClick={() => void startCamera("environment")}>
+                      📷 Open camera (Back)
                     </button>
                   ) : (
                     <>
-                      <button type="button" className="primary-button" onClick={capturePhoto}>
+                      <button type="button" className="primary-button agr-cam-btn" onClick={capturePhoto}>
                         Capture photo
                       </button>
-                      <button type="button" className="secondary-button" onClick={stopCamera}>
-                        Stop camera
+                      <button type="button" className="secondary-button agr-cam-btn" onClick={toggleCameraFacing}>
+                        🔄 {facingMode === "environment" ? "Switch to front" : "Switch to back"}
+                      </button>
+                      <button type="button" className="secondary-button agr-cam-btn" onClick={stopCamera}>
+                        Stop
                       </button>
                     </>
                   )}
-                  <label className="secondary-button" style={{ cursor: "pointer", display: "inline-flex", alignItems: "center" }}>
+                  <label className="secondary-button agr-cam-btn" style={{ cursor: "pointer", display: "inline-flex", alignItems: "center" }}>
                     Upload photo
                     <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleFileFallback} />
                   </label>

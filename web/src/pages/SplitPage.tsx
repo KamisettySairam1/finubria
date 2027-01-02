@@ -7,6 +7,7 @@ import { MoneyField } from "../components/ui/FormField";
 import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 import { apiRequest } from "../shared/api";
 import { formatMoney } from "../shared/formatters";
+import { getSwr, setSwr } from "../shared/swrCache";
 
 type SplitMember = { id: string; display_name: string; username: string | null };
 type SplitBalance = { member_id: string; display_name: string; username: string | null; net_balance: string };
@@ -39,10 +40,12 @@ export function SplitPage() {
   const { csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [groups, setGroups] = useState<SplitGroup[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [groups, setGroups] = useState<SplitGroup[]>(() => getSwr<SplitGroup[]>("splits") ?? []);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => getSwr<SplitGroup[]>("splits")?.[0]?.id ?? null,
+  );
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !getSwr<SplitGroup[]>("splits"));
 
   // Clean popup modals (list stays separate at the back)
   const [createOpen, setCreateOpen] = useState(false);
@@ -81,13 +84,17 @@ export function SplitPage() {
   }, [groups, search]);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    const hasCache = Boolean(getSwr<SplitGroup[]>("splits"));
+    if (!hasCache) setLoading(true);
     try {
       const data = await apiRequest<SplitGroup[]>("/splits/");
       setGroups(data);
+      setSwr("splits", data);
       setSelectedId((curr) => (curr && data.some((g) => g.id === curr) ? curr : data[0]?.id ?? null));
     } catch (err) {
-      showAlert(err instanceof Error ? err.message : "Could not load split groups.", "error");
+      if (!hasCache) {
+        showAlert(err instanceof Error ? err.message : "Could not load split groups.", "error");
+      }
     } finally {
       setLoading(false);
     }

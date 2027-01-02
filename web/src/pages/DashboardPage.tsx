@@ -27,6 +27,7 @@ import type { FinancialSummary, SummaryPeriod } from "../features/reports/types"
 import { transactionColumns } from "../features/transactions/metadata";
 import { reportPage } from "../features/reports/metadata";
 import { formatMoney } from "../shared/formatters";
+import { getSwr, setSwr } from "../shared/swrCache";
 import {
   cashFlowHealth,
   netPositionHealth,
@@ -141,12 +142,17 @@ export function DashboardPage() {
   ).sort((a, b) => a - b);
   if (!availableYears.includes(2028)) availableYears.push(2028);
 
+  const defaultSummaryKey = `overview:month:${currentYearLocal}:${nowLocal.getMonth() + 1}`;
   const [period, setPeriod] = useState<SummaryPeriod>("month");
   const [selectedYear, setSelectedYear] = useState<number>(currentYearLocal);
   const [selectedMonth, setSelectedMonth] = useState<number>(nowLocal.getMonth() + 1);
-  const [summary, setSummary] = useState<FinancialSummary | null>(null);
-  const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState<FinancialSummary | null>(
+    () => getSwr<FinancialSummary>(defaultSummaryKey) ?? null,
+  );
+  const [transactions, setTransactions] = useState<TransactionRecord[]>(
+    () => getSwr<TransactionRecord[]>("overview:recent_tx") ?? [],
+  );
+  const [loading, setLoading] = useState(() => !getSwr<FinancialSummary>(defaultSummaryKey));
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [extraIncomeOpen, setExtraIncomeOpen] = useState(false);
@@ -176,7 +182,10 @@ export function DashboardPage() {
       signal?: AbortSignal,
       silent = false,
     ) => {
-      if (silent) {
+      const summaryKey = `overview:${targetPeriod}:${targetYear}:${targetMonth}`;
+      const cachedSummary = getSwr<FinancialSummary>(summaryKey);
+      if (silent || cachedSummary) {
+        if (cachedSummary) setSummary(cachedSummary);
         setRefreshing(true);
       } else {
         setLoading(true);
@@ -187,10 +196,14 @@ export function DashboardPage() {
           getFinancialSummary(signal, targetPeriod, targetYear, targetMonth),
           listTransactions(signal),
         ]);
+        const topFive = transactionRecords.slice(0, 5);
         setSummary(financialSummary);
-        setTransactions(transactionRecords.slice(0, 5));
+        setTransactions(topFive);
+        setSwr(summaryKey, financialSummary);
+        setSwr("overview:recent_tx", topFive);
+        setSwr("transactions", transactionRecords);
       } catch (requestError) {
-        if (!signal?.aborted) {
+        if (!signal?.aborted && !cachedSummary && !silent) {
           setError(
             requestError instanceof Error ? requestError.message : "Overview could not be loaded.",
           );

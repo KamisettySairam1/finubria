@@ -1945,3 +1945,176 @@ body[data-theme="dark"] .grp-member-row {
     display: inline-grid !important;
   }
 }
+
+/* ---- Messaging Optimistic Retry, Search & Live Tag ---- */
+.wa-sidebar-search {
+  padding: 8px 12px;
+  border-bottom: 1px solid #e4ebf4;
+}
+
+body[data-theme="dark"] .wa-sidebar-search {
+  border-color: #25344f;
+}
+
+.wa-sidebar-search input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #cdd8e6;
+  background: #f8fafd;
+  color: #13223b;
+  font: inherit;
+  font-size: 0.84rem;
+  box-sizing: border-box;
+}
+
+body[data-theme="dark"] .wa-sidebar-search input {
+  background: #172338;
+  border-color: #2f4260;
+  color: #eef3fb;
+}
+
+.wa-live-tag {
+  color: #16a34a;
+  font-weight: 700;
+}
+
+body[data-theme="dark"] .wa-live-tag {
+  color: #4ade80;
+}
+
+.wa-bubble-row.is-failed {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.wa-bubble.is-sending {
+  opacity: 0.72;
+}
+
+.wa-bubble.is-failed {
+  border: 1.5px solid #dc2626 !important;
+  background: #fef2f2 !important;
+  color: #7f1d1d !important;
+}
+
+body[data-theme="dark"] .wa-bubble.is-failed {
+  background: rgba(220, 38, 38, 0.2) !important;
+  border-color: #ef4444 !important;
+  color: #fecaca !important;
+}
+
+.wa-retry-btn {
+  border: 1px solid #fca5a5;
+  background: #fff1f2;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.wa-retry-btn:hover {
+  background: #fee2e2;
+}
+
+body[data-theme="dark"] .wa-retry-btn {
+  background: rgba(220, 38, 38, 0.18);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fecaca;
+}
+
+/* ---- Agreements Segmented Party Toggle & Camera Buttons ---- */
+.agr-party-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border-radius: 10px;
+  background: #eef3f9;
+  border: 1px solid #d5e0ee;
+  gap: 2px;
+}
+
+body[data-theme="dark"] .agr-party-toggle {
+  background: #132036;
+  border-color: #2c4060;
+}
+
+.agr-party-btn {
+  border: 0;
+  background: transparent;
+  color: #425975;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.agr-party-btn.active {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+body[data-theme="dark"] .agr-party-btn {
+  color: #a9bedb;
+}
+
+body[data-theme="dark"] .agr-party-btn.active {
+  background: #3b82f6;
+  color: #ffffff;
+}
+
+.agr-cam-btn {
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 14px !important;
+  font-size: 0.82rem !important;
+  white-space: nowrap !important;
+  flex: 0 0 auto !important;
+}
+
+/* ---- Global Header Background Sync Indicator ---- */
+.header-sync-btn {
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.header-sync-btn.is-syncing {
+  color: #16a34a !important;
+  background: rgba(22, 163, 74, 0.12) !important;
+}
+
+.header-sync-btn.is-syncing svg {
+  animation: fn-sync-spin 0.9s linear infinite;
+}
+
+body[data-theme="dark"] .header-sync-btn.is-syncing {
+  color: #4ade80 !important;
+  background: rgba(74, 222, 128, 0.16) !important;
+}
+
+@keyframes fn-sync-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .header-sync-btn.is-syncing svg {
+    animation: none;
+  }
+}

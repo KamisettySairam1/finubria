@@ -10,6 +10,7 @@ import { PageStatus } from "../components/ui/PageStatus";
 import { ReportHoverButton } from "../features/complaints/ReportModal";
 import { apiRequest } from "../shared/api";
 import { formatMoney } from "../shared/formatters";
+import { getSwr, setSwr } from "../shared/swrCache";
 
 type RecoveryRequest = {
   id: string;
@@ -86,16 +87,23 @@ export function RecoveryPage() {
   const kycMinPct = user?.profile_completion?.required_for_actions ?? 80;
   const { showAlert } = useCustomAlert();
   const [tab, setTab] = useState<"agents" | "requests" | "agreements" | "agent">("agents");
-  const [agents, setAgents] = useState<AgentProfile[]>([]);
+  const cachedRec = getSwr<{
+    reqs: RecoveryRequest[];
+    agrs: RecoveryAgreement[];
+    prof: AgentProfile;
+    dir: AgentProfile[];
+  }>("recovery");
+  const [agents, setAgents] = useState<AgentProfile[]>(() => cachedRec?.dir ?? []);
+  const [agentSearch, setAgentSearch] = useState("");
   const [reviewTarget, setReviewTarget] = useState<AgentProfile | null>(null);
   const [reviewsList, setReviewsList] = useState<AgentReview[]>([]);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewFeedback, setReviewFeedback] = useState("");
   const [savingReview, setSavingReview] = useState(false);
-  const [requests, setRequests] = useState<RecoveryRequest[]>([]);
-  const [agreements, setAgreements] = useState<RecoveryAgreement[]>([]);
-  const [agentProfile, setAgentProfile] = useState<AgentProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [requests, setRequests] = useState<RecoveryRequest[]>(() => cachedRec?.reqs ?? []);
+  const [agreements, setAgreements] = useState<RecoveryAgreement[]>(() => cachedRec?.agrs ?? []);
+  const [agentProfile, setAgentProfile] = useState<AgentProfile | null>(() => cachedRec?.prof ?? null);
+  const [loading, setLoading] = useState(() => !cachedRec);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -117,7 +125,8 @@ export function RecoveryPage() {
   });
 
   async function loadAll(signal?: AbortSignal) {
-    setLoading(true);
+    const hasCache = Boolean(getSwr("recovery"));
+    if (!hasCache) setLoading(true);
     setError(null);
     try {
       const [reqs, agrs, prof, dir] = await Promise.all([
@@ -130,8 +139,9 @@ export function RecoveryPage() {
       setAgreements(agrs);
       setAgentProfile(prof);
       setAgents(dir);
+      setSwr("recovery", { reqs, agrs, prof, dir });
     } catch (err) {
-      if (!signal?.aborted) {
+      if (!signal?.aborted && !hasCache) {
         setError(err instanceof Error ? err.message : "Could not load recovery module.");
       }
     } finally {
@@ -303,17 +313,53 @@ export function RecoveryPage() {
       <PageStatus loading={loading} error={error} onRetry={() => void loadAll()} />
 
       {!loading && !error && tab === "agents" && (
-        <div className="post-grid">
-          {agents.length === 0 ? (
-            <section className="panel table-empty-state">
-              <strong>No recovery agents listed yet</strong>
-              <p>Register in "My Agent Role" to offer your support and earn ratings from members.</p>
-            </section>
-          ) : (
-            agents
-              .slice()
-              .sort((a, b) => (b.avg_rating ?? 0) - (a.avg_rating ?? 0) || b.completed_cases - a.completed_cases)
-              .map((ag) => (
+        <>
+          <div style={{ marginBottom: 12, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <input
+              type="search"
+              placeholder="Search agents by name, @username, city, or specialty…"
+              aria-label="Search recovery agents"
+              value={agentSearch}
+              onChange={(e) => setAgentSearch(e.target.value)}
+              style={{
+                flex: "1 1 240px",
+                maxWidth: 460,
+                height: 38,
+                padding: "0 12px",
+                borderRadius: 10,
+                border: "1px solid var(--border-subtle, #cdd8e6)",
+                background: "var(--surface-1, #fff)",
+                color: "inherit",
+                fontSize: 13.5,
+              }}
+            />
+            {agentSearch && (
+              <button type="button" className="secondary-button" style={{ height: 36, minHeight: 36, padding: "0 12px" }} onClick={() => setAgentSearch("")}>
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="post-grid">
+            {agents.length === 0 ? (
+              <section className="panel table-empty-state">
+                <strong>No recovery agents listed yet</strong>
+                <p>Register in "My Agent Role" to offer your support and earn ratings from members.</p>
+              </section>
+            ) : (
+              agents
+                .filter((ag) => {
+                  const q = agentSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    ag.display_name.toLowerCase().includes(q) ||
+                    ag.username.toLowerCase().includes(q) ||
+                    (ag.headline || "").toLowerCase().includes(q) ||
+                    (ag.service_regions || "").toLowerCase().includes(q) ||
+                    (ag.bio || "").toLowerCase().includes(q)
+                  );
+                })
+                .sort((a, b) => (b.avg_rating ?? 0) - (a.avg_rating ?? 0) || b.completed_cases - a.completed_cases)
+                .map((ag) => (
                 <article className="post-card" key={ag.id}>
                   <div className="post-card-top">
                     <span className="display-id-pill">{ag.display_id}</span>
@@ -332,7 +378,7 @@ export function RecoveryPage() {
                   </p>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     {ag.username !== user?.username && (
-                      <Link className="primary-button" to={`/messages?to=${encodeURIComponent(ag.username)}`}>
+                      <Link className="primary-button" to={`/messages?to=${encodeURIComponent(ag.username)}&prefill=${encodeURIComponent("Hi!")}`}>
                         Contact agent
                       </Link>
                     )}
@@ -351,8 +397,9 @@ export function RecoveryPage() {
                   </div>
                 </article>
               ))
-          )}
-        </div>
+            )}
+          </div>
+        </>
       )}
 
       {!loading && !error && tab === "requests" && (

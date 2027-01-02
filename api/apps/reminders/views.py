@@ -109,8 +109,9 @@ class ReminderViewSet(viewsets.ModelViewSet):
 
 
 class AutoReminderTriggerView(APIView):
-    """Secret-protected endpoint so a free external cron (e.g. cron-job.org) can trigger
-    1-day-before & overdue reminder emails automatically on Render Free.
+    """Secret-protected endpoint so an external cron (cron-job.org / GitHub Actions) can trigger
+    due-soon & overdue reminder emails automatically. Always returns a tiny JSON payload
+    so strict cron runners never fail with 'Response data too big'.
     """
 
     permission_classes = [permissions.AllowAny]
@@ -122,8 +123,21 @@ class AutoReminderTriggerView(APIView):
         if not authorized_staff:
             if not expected or provided != expected:
                 return Response(
-                    {"detail": "Unauthorized cron trigger."},
+                    {"ok": False, "detail": "Unauthorized cron trigger."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
-        result = send_due_reminder_emails()
-        return Response(result)
+        try:
+            result = send_due_reminder_emails()
+            compact = {
+                "ok": True,
+                "checked": int(result.get("checked", 0)),
+                "emailed": int(result.get("emailed", 0)),
+                "notified": int(result.get("notified", 0)),
+                "skipped_email": int(result.get("skipped_email", 0)),
+            }
+            return Response(compact, status=status.HTTP_200_OK)
+        except Exception:
+            return Response(
+                {"ok": False, "detail": "Reminder run failed."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )

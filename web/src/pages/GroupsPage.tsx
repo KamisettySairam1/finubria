@@ -13,6 +13,7 @@ import { useSession } from "../app/SessionContext";
 import { createGroup, listGroups } from "../features/groups/api";
 import type { FinancialGroup, GroupInput } from "../features/groups/types";
 import { apiRequest } from "../shared/api";
+import { getSwr, setSwr } from "../shared/swrCache";
 
 type GroupChatMessage = {
   id: string;
@@ -27,6 +28,8 @@ type GroupChatMessage = {
   attachment_mime: string;
   attachment_size: number;
   created_at: string;
+  localStatus?: "sending" | "failed";
+  retryPayload?: { text: string; file: { name: string; mime: string; size: number; dataUrl: string } | null };
 };
 
 type GroupMemberDetail = {
@@ -59,21 +62,20 @@ function formatTime(iso: string): string {
 }
 
 export function GroupsPage() {
-  const { csrfToken } = useSession();
+  const { csrfToken, user } = useSession();
   const { getMeta } = useFeatureConfig();
   const meta = getMeta("groups");
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [groups, setGroups] = useState<FinancialGroup[]>([]);
+  const [groups, setGroups] = useState<FinancialGroup[]>(() => getSwr<FinancialGroup[]>("groups") ?? []);
   const [activeGroup, setActiveGroup] = useState<FinancialGroup | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !getSwr<FinancialGroup[]>("groups"));
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [messages, setMessages] = useState<GroupChatMessage[]>([]);
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
   const [pendingFile, setPendingFile] = useState<{ name: string; mime: string; size: number; dataUrl: string } | null>(null);
   const [previewMedia, setPreviewMedia] = useState<PreviewMediaItem | null>(null);
 
@@ -110,11 +112,13 @@ export function GroupsPage() {
   }, [activeGroup]);
 
   async function load(signal?: AbortSignal) {
-    setLoading(true);
+    const hasCache = Boolean(getSwr<FinancialGroup[]>("groups"));
+    if (!hasCache) setLoading(true);
     setLoadError(null);
     try {
       const list = await listGroups(signal);
       setGroups(list);
+      setSwr("groups", list);
       setActiveGroup((curr) => {
         if (curr) {
           const updated = list.find((g) => g.id === curr.id);
@@ -170,7 +174,12 @@ export function GroupsPage() {
     const fetchMsgs = () => {
       void apiRequest<GroupChatMessage[]>(`/groups/${activeGroup.id}/messages/`, {
         signal: controller.signal,
-      }).then(setMessages, () => {});
+      }).then((serverMsgs) => {
+        setMessages((curr) => {
+          const localOnly = curr.filter((m) => m.localStatus === "sending" || m.localStatus === "failed");
+          return [...serverMsgs, ...localOnly];
+        });
+      }, () => {});
     };
     fetchMsgs();
     const timer = window.setInterval(fetchMsgs, 6_000);
@@ -323,32 +332,71 @@ export function GroupsPage() {
     }
   }
 
-  async function handleSend(e: FormEvent) {
-    e.preventDefault();
-    if (!activeGroup || (!draft.trim() && !pendingFile)) return;
-    setSending(true);
+  async function dispatchGroupSend(
+    groupId: string,
+    tempId: string,
+    text: string,
+    file: { name: string; mime: string; size: number; dataUrl: string } | null,
+  ) {
     try {
-      const body: Record<string, unknown> = { body: draft.trim() };
-      if (pendingFile) {
-        body.attachment_data = pendingFile.dataUrl;
-        body.attachment_name = pendingFile.name;
-        body.attachment_mime = pendingFile.mime;
-        body.attachment_size = pendingFile.size;
+      const body: Record<string, unknown> = { body: text };
+      if (file) {
+        body.attachment_data = file.dataUrl;
+        body.attachment_name = file.name;
+        body.attachment_mime = file.mime;
+        body.attachment_size = file.size;
       }
-      const msg = await apiRequest<GroupChatMessage>(`/groups/${activeGroup.id}/messages/`, {
+      const msg = await apiRequest<GroupChatMessage>(`/groups/${groupId}/messages/`, {
         method: "POST",
         csrfToken,
         body,
       });
-      setMessages((curr) => [...curr, msg]);
-      setDraft("");
-      setPendingFile(null);
-      if (fileRef.current) fileRef.current.value = "";
-    } catch (err) {
-      showAlert(err instanceof Error ? err.message : "Could not send message.", "error");
-    } finally {
-      setSending(false);
+      setMessages((curr) => curr.map((m) => (m.id === tempId ? msg : m)));
+    } catch {
+      setMessages((curr) =>
+        curr.map((m) => (m.id === tempId ? { ...m, localStatus: "failed" } : m)),
+      );
     }
+  }
+
+  function handleSend(e: FormEvent) {
+    e.preventDefault();
+    if (!activeGroup) return;
+    const text = draft.trim();
+    const file = pendingFile;
+    if (!text && !file) return;
+
+    const tempId = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const optimistic: GroupChatMessage = {
+      id: tempId,
+      group_id: activeGroup.id,
+      sender_username: user?.username || "me",
+      sender_display_name: user?.display_name || "You",
+      sender_avatar_url: user?.avatar_url || "",
+      is_mine: true,
+      text,
+      has_attachment: Boolean(file),
+      attachment_name: file?.name || "",
+      attachment_mime: file?.mime || "",
+      attachment_size: file?.size || 0,
+      created_at: new Date().toISOString(),
+      localStatus: "sending",
+      retryPayload: { text, file },
+    };
+
+    setMessages((curr) => [...curr, optimistic]);
+    setDraft("");
+    setPendingFile(null);
+    if (fileRef.current) fileRef.current.value = "";
+    void dispatchGroupSend(activeGroup.id, tempId, text, file);
+  }
+
+  function handleRetryGroupMsg(msg: GroupChatMessage) {
+    if (!activeGroup || !msg.retryPayload) return;
+    setMessages((curr) =>
+      curr.map((m) => (m.id === msg.id ? { ...m, localStatus: "sending" } : m)),
+    );
+    void dispatchGroupSend(activeGroup.id, msg.id, msg.retryPayload.text, msg.retryPayload.file);
   }
 
   async function openAttachment(msg: GroupChatMessage) {
@@ -510,8 +558,21 @@ export function GroupsPage() {
                   </p>
                 ) : (
                   messages.map((m) => (
-                    <div key={m.id} className={`wa-bubble-row${m.is_mine ? " is-mine" : ""}`}>
-                      <div className="wa-bubble">
+                    <div
+                      key={m.id}
+                      className={`wa-bubble-row${m.is_mine ? " is-mine" : ""}${m.localStatus === "failed" ? " is-failed" : ""}`}
+                    >
+                      {m.localStatus === "failed" && (
+                        <button
+                          type="button"
+                          className="wa-retry-btn"
+                          onClick={() => handleRetryGroupMsg(m)}
+                          title="Retry sending message"
+                        >
+                          ↻ Retry
+                        </button>
+                      )}
+                      <div className={`wa-bubble${m.localStatus === "failed" ? " is-failed" : m.localStatus === "sending" ? " is-sending" : ""}`}>
                         {!m.is_mine && (
                           <span className="wa-sender-name">{m.sender_display_name} (@{m.sender_username})</span>
                         )}
@@ -528,7 +589,13 @@ export function GroupsPage() {
                           </button>
                         )}
                         {m.text && <p>{m.text}</p>}
-                        <small>{formatTime(m.created_at)}</small>
+                        <small>
+                          {m.localStatus === "failed"
+                            ? "Failed to send"
+                            : m.localStatus === "sending"
+                              ? "Sending…"
+                              : formatTime(m.created_at)}
+                        </small>
                       </div>
                     </div>
                   ))
@@ -543,7 +610,7 @@ export function GroupsPage() {
                 </div>
               )}
 
-              <form className="chat-composer wa-composer" data-ignore-unsaved="true" onSubmit={(e) => void handleSend(e)}>
+              <form className="chat-composer wa-composer" data-ignore-unsaved="true" onSubmit={handleSend}>
                 <input
                   ref={fileRef}
                   type="file"
@@ -566,8 +633,8 @@ export function GroupsPage() {
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                 />
-                <button type="submit" className="primary-button wa-send-btn" disabled={sending || (!draft.trim() && !pendingFile)}>
-                  {sending ? "…" : "Send"}
+                <button type="submit" className="primary-button wa-send-btn" disabled={!draft.trim() && !pendingFile}>
+                  Send
                 </button>
               </form>
             </>

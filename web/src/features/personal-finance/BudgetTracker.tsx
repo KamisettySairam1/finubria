@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext";
 import { apiRequest } from "../../shared/api";
 import { formatMoney } from "../../shared/formatters";
+import { getSwr, setSwr } from "../../shared/swrCache";
 
 type BudgetCategoryProgress = {
   id: string;
@@ -41,23 +42,35 @@ export function BudgetTracker({ refreshSignal }: { refreshSignal?: number }) {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
-  const [data, setData] = useState<BudgetProgressResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [animated, setAnimated] = useState(false);
+  const cacheKey = `budget:progress:${year}:${month}`;
+  const [data, setData] = useState<BudgetProgressResponse | null>(
+    () => getSwr<BudgetProgressResponse>(cacheKey) ?? null,
+  );
+  const [loading, setLoading] = useState(() => !getSwr<BudgetProgressResponse>(cacheKey));
+  const [animated, setAnimated] = useState(() => Boolean(getSwr<BudgetProgressResponse>(cacheKey)));
 
   const load = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true);
-    setAnimated(false);
+    const key = `budget:progress:${year}:${month}`;
+    const cached = getSwr<BudgetProgressResponse>(key);
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+      setAnimated(true);
+    } else {
+      setLoading(true);
+      setAnimated(false);
+    }
     try {
       const res = await apiRequest<BudgetProgressResponse>(
         `/finance/budgets/progress/?year=${year}&month=${month}`,
         { signal },
       );
       setData(res);
+      setSwr(key, res);
       // Trigger smooth 0% -> target% GPU width transition on next frame
       requestAnimationFrame(() => requestAnimationFrame(() => setAnimated(true)));
     } catch {
-      // Keep calm empty state on error
+      // Keep calm empty or cached state on error
     } finally {
       if (!signal?.aborted) setLoading(false);
     }

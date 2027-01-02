@@ -21,6 +21,7 @@ import {
 import { ApiError } from "../shared/api";
 import { clearAuthToken, getAuthToken, setAuthToken } from "../shared/authToken";
 import { setActiveLocalePrefs } from "../shared/formatters";
+import { clearSwrCache } from "../shared/swrCache";
 
 type SessionContextValue = {
   user: AuthenticatedUser | null;
@@ -325,6 +326,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     userFingerprintRef.current = "";
     writeCachedUser(null);
     clearAuthToken();
+    clearSwrCache();
     setUser(null);
     // End backend session & rotate CSRF quietly in the background using the captured Bearer token
     void (async () => {

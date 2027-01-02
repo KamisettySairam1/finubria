@@ -22,6 +22,7 @@ import {
   updateReminder,
 } from "../features/reminders/api";
 import { reminderPage } from "../features/reminders/metadata";
+import { getSwr, setSwr } from "../shared/swrCache";
 import type { ReminderInput, ReminderRecord } from "../features/reminders/types";
 import {
   formatReminderCountdown,
@@ -70,10 +71,12 @@ export function RemindersPage() {
   const emailWhatsappEnabled = isEnabled("email_whatsapp");
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
-  const [reminders, setReminders] = useState<ReminderRecord[]>([]);
+  const [reminders, setReminders] = useState<ReminderRecord[]>(
+    () => getSwr<ReminderRecord[]>("reminders") ?? [],
+  );
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [form, setForm] = useState<ReminderInput>(emptyForm);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !getSwr<ReminderRecord[]>("reminders"));
   const [submitting, setSubmitting] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
@@ -89,10 +92,13 @@ export function RemindersPage() {
   );
 
   async function load(signal?: AbortSignal) {
-    setLoading(true);
+    const hasCache = Boolean(getSwr<ReminderRecord[]>("reminders"));
+    if (!hasCache) setLoading(true);
     setLoadError(null);
     try {
-      setReminders(await listReminders(signal));
+      const list = await listReminders(signal);
+      setReminders(list);
+      setSwr("reminders", list);
     } catch (requestError) {
       if (!signal?.aborted) {
         setLoadError(requestError instanceof Error ? requestError.message : "Reminders could not be loaded.");

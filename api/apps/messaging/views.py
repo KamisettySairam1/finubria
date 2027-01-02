@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from apps.core.encryption import decrypt_text, encrypt_text
 from apps.core.entitlements import has_feature_access
 from apps.notifications.services import create_notification
-from .broker import get_broker_status, publish_chat_event
+from .broker import get_broker_status, get_chat_signal, publish_chat_event
 from .models import ChatMessage, ChatThread
 
 
@@ -323,6 +323,38 @@ class MemberLookupView(APIView):
                 "avatar_url": user.avatar_url or "",
                 "existing_thread_id": str(existing.id) if existing else None,
                 "detail": f"Verified! @{user.username} is active on Finubria.",
+            }
+        )
+
+
+class ChatThreadSignalView(APIView):
+    """Lightweight real-time sync check backed by Redis when REDIS_URL is configured."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, thread_id):
+        is_member = ChatThread.objects.filter(
+            Q(participant_one_id=request.user.id) | Q(participant_two_id=request.user.id),
+            id=thread_id,
+        ).exists()
+        if not is_member:
+            raise PermissionDenied("You are not a participant in this thread.")
+
+        redis_ver, redis_active = get_chat_signal(str(thread_id))
+        if redis_active:
+            return Response(
+                {
+                    "thread_id": str(thread_id),
+                    "version": redis_ver,
+                    "redis_active": True,
+                }
+            )
+        thread = get_object_or_404(ChatThread.objects.only("id", "updated_at"), id=thread_id)
+        return Response(
+            {
+                "thread_id": str(thread_id),
+                "version": str(int(thread.updated_at.timestamp() * 1000)),
+                "redis_active": False,
             }
         )
 

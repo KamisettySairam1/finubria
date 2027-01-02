@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { subscribeGlobalSync } from "../../shared/swrCache";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import SvgIcon from "@mui/material/SvgIcon";
 import { useFeatureConfig } from "../../app/FeatureConfigContext";
@@ -79,6 +80,9 @@ export function HeaderNav() {
   const { currentPlanName: planName } = useSubscription();
   const { features, isEnabled, getMeta, getLabel } = useFeatureConfig();
   const { theme, toggleTheme } = useTheme();
+  const [syncCount, setSyncCount] = useState(0);
+  useEffect(() => subscribeGlobalSync(setSyncCount), []);
+  const isSyncing = syncCount > 0;
   const { language, setLanguage, t } = useI18n();
   const { confirm } = useConfirmDialog();
   const { openReport } = useReport();
@@ -353,6 +357,21 @@ export function HeaderNav() {
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8" />
               <path d="m21 21-4.3-4.3" />
+            </svg>
+          </button>
+        </AppTooltip>
+
+        <AppTooltip content={isSyncing ? "Syncing latest data…" : "Up to date · Tap to refresh"} delayMs={350}>
+          <button
+            className={`header-icon-btn header-sync-btn${isSyncing ? " is-syncing" : ""}`}
+            type="button"
+            aria-label={isSyncing ? "Syncing latest data" : "Refresh data"}
+            aria-busy={isSyncing}
+            onClick={() => window.dispatchEvent(new CustomEvent("app:sync-tick"))}
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+              <polyline points="21 3 21 9 15 9" />
             </svg>
           </button>
         </AppTooltip>
