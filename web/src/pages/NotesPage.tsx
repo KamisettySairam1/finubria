@@ -202,10 +202,16 @@ export function NotesPage() {
             return next.sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned));
           });
           setUsage(res.usage);
-          setSelectedId(res.note.id);
           dirtyRef.current = false;
           setSaveState("saved");
-          if (!silent) showAlert(t("notes.created", "Note saved."), "success");
+          if (!silent) {
+            showAlert(t("notes.created", "Note saved."), "success");
+            setMobileEditorOpen(false);
+            setSelectedId(null);
+            hydrateDraft(null);
+          } else {
+            setSelectedId(res.note.id);
+          }
           return true;
         } else {
           const res = await updateNote(
@@ -228,7 +234,12 @@ export function NotesPage() {
           setUsage(res.usage);
           dirtyRef.current = false;
           setSaveState("saved");
-          if (!silent) showAlert(t("notes.saved", "Changes saved."), "success");
+          if (!silent) {
+            showAlert(t("notes.saved", "Changes saved."), "success");
+            setMobileEditorOpen(false);
+            setSelectedId(null);
+            hydrateDraft(null);
+          }
           return true;
         }
       } catch (err) {

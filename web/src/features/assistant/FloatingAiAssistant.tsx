@@ -122,9 +122,12 @@ export function FloatingAiAssistant() {
   const aiSubtitle = String(aiMeta.subtitle || "Live Gemini AI model + investment monitor");
   const [open, setOpen] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [tab, setTab] = useState<"chat" | "monitor">("chat");
+  const [tab, setTab] = useState<"chat" | "history" | "monitor">("chat");
   const [insights, setInsights] = useState<AssistantInsights | null>(null);
+  // Start every AI session fresh — past conversations live cleanly inside the History tab
+  const [sessionMessages, setSessionMessages] = useState<AssistantMessageRecord[]>([]);
   const [history, setHistory] = useState<AssistantMessageRecord[]>([]);
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | number | null>(null);
   const [thoughtsById, setThoughtsById] = useState<Record<string | number, string[]>>({});
   const [expandedThoughts, setExpandedThoughts] = useState<Record<string | number, boolean>>({});
   const [pending, setPending] = useState<PendingExchange | null>(null);
@@ -163,7 +166,7 @@ export function FloatingAiAssistant() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [history, pending?.activeStep, pending?.phase, pending?.typedText, open, tab]);
+  }, [sessionMessages, pending?.activeStep, pending?.phase, pending?.typedText, open, tab]);
 
   useEffect(() => {
     return () => {
@@ -282,6 +285,10 @@ export function FloatingAiAssistant() {
       if (cursor >= totalTokens) {
         stopTypingTimer();
         setThoughtsById((curr) => ({ ...curr, [finalAnswer.id]: steps }));
+        setSessionMessages((curr) => {
+          if (curr.some((item) => item.id === finalAnswer.id)) return curr;
+          return [...curr, finalAnswer];
+        });
         setHistory((curr) => {
           if (curr.some((item) => item.id === finalAnswer.id)) return curr;
           return [...curr, finalAnswer];
@@ -354,7 +361,16 @@ export function FloatingAiAssistant() {
                   aria-selected={tab === "chat"}
                   onClick={() => setTab("chat")}
                 >
-                  Ask AI
+                  New chat
+                </button>
+                <button
+                  className={`ai-tab${tab === "history" ? " active" : ""}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === "history"}
+                  onClick={() => setTab("history")}
+                >
+                  History ({history.length})
                 </button>
                 <button
                   className={`ai-tab${tab === "monitor" ? " active" : ""}`}
@@ -370,12 +386,27 @@ export function FloatingAiAssistant() {
               {tab === "chat" ? (
                 <>
                   <div className="ai-body">
-                    {history.length === 0 && !pending && (
-                      <div className="ai-msg assistant">
-                        Hi! I monitor your investments, budgets, loans, approvals, and reminders in real time. Ask me anything!
+                    {sessionMessages.length > 0 && !sending && (
+                      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 4 }}>
+                        <button
+                          type="button"
+                          className="text-link"
+                          style={{ fontSize: 12 }}
+                          onClick={() => {
+                            setSessionMessages([]);
+                            setError(null);
+                          }}
+                        >
+                          + Start fresh session
+                        </button>
                       </div>
                     )}
-                    {history.map((item) => {
+                    {sessionMessages.length === 0 && !pending && (
+                      <div className="ai-msg assistant">
+                        Hi! This is a fresh session. Ask me about your Finubria finances, loans, budgets, tax/GST, RBI policies, or general finance news.
+                      </div>
+                    )}
+                    {sessionMessages.map((item) => {
                       const savedSteps = thoughtsById[item.id];
                       const isExpanded = Boolean(expandedThoughts[item.id]);
                       return (
@@ -472,9 +503,12 @@ export function FloatingAiAssistant() {
                     {error && <div className="inline-alert" role="alert">{error}</div>}
                     {!sending && !pending && (
                       <div className="ai-quick-prompts">
-                        {(history.length === 0
-                          ? quickPrompts.slice(0, 4)
-                          : buildFollowUps(history[history.length - 1].prompt).slice(0, 2)
+                        {(sessionMessages.length === 0
+                          ? [
+                              ...quickPrompts.slice(0, 3),
+                              "Explain latest GST & tax slab rules",
+                            ]
+                          : buildFollowUps(sessionMessages[sessionMessages.length - 1].prompt).slice(0, 2)
                         ).map((prompt) => (
                           <button
                             className="ai-quick-chip"
@@ -493,7 +527,7 @@ export function FloatingAiAssistant() {
                   <form className="ai-composer" data-ignore-unsaved="true" onSubmit={handleSubmit}>
                     <input
                       type="text"
-                      placeholder="Ask about your money, loans, interest…"
+                      placeholder="Ask about your money, loans, GST, RBI, or news…"
                       value={question}
                       onChange={(event) => setQuestion(event.target.value)}
                       maxLength={1000}
@@ -505,6 +539,50 @@ export function FloatingAiAssistant() {
                     </button>
                   </form>
                 </>
+              ) : tab === "history" ? (
+                <div className="ai-body">
+                  {history.length === 0 ? (
+                    <div className="ai-msg assistant">
+                      No previous conversations yet. Questions you ask will be saved securely here.
+                    </div>
+                  ) : (
+                    [...history].reverse().map((item) => {
+                      const isOpen = expandedHistoryId === item.id;
+                      return (
+                        <div className="ai-alert-item info" key={item.id} style={{ cursor: "pointer" }}>
+                          <button
+                            type="button"
+                            style={{
+                              background: "none",
+                              border: 0,
+                              padding: 0,
+                              color: "inherit",
+                              textAlign: "left",
+                              width: "100%",
+                              cursor: "pointer",
+                              display: "grid",
+                              gap: 4,
+                            }}
+                            onClick={() => setExpandedHistoryId(isOpen ? null : item.id)}
+                          >
+                            <strong style={{ fontSize: 13 }}>
+                              {isOpen ? "▾ " : "▸ "}
+                              {item.prompt}
+                            </strong>
+                            <small style={{ opacity: 0.72 }}>
+                              {new Date(item.created_at).toLocaleString()} · Model: {formatModelLabel(item.engine)}
+                            </small>
+                          </button>
+                          {isOpen && (
+                            <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid rgba(148,163,184,0.28)" }}>
+                              <MarkdownText content={item.reply} />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
               ) : (
                 <div className="ai-body">
                   {insights && (

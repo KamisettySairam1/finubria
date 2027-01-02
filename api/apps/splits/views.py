@@ -163,27 +163,40 @@ class SplitGroupListCreateView(APIView):
 
         extra_members = request.data.get("members") or []
         if isinstance(extra_members, list):
+            missing = []
+            resolved_users = []
             for raw in extra_members[:30]:
-                label = str(raw).strip()
+                label = str(raw).strip().lstrip("@")
                 if not label:
                     continue
                 matched = User.objects.filter(
-                    username__iexact=label.lstrip("@"),
+                    username__iexact=label,
                     is_active=True,
                     is_deleted=False,
                 ).first()
-                if matched and matched.id == request.user.id:
+                if not matched:
+                    missing.append(label)
                     continue
-                if matched:
-                    if not group.members.filter(user=matched).exists():
-                        SplitMember.objects.create(
-                            group=group,
-                            user=matched,
-                            display_name=(matched.get_full_name() or matched.username).strip(),
+                if matched.id != request.user.id:
+                    resolved_users.append(matched)
+            if missing:
+                group.delete()
+                return Response(
+                    {
+                        "detail": (
+                            f"User(s) do not exist or are inactive: {', '.join('@' + m for m in missing)}. "
+                            "Please enter valid Finubria usernames or share the invite link after creating the group."
                         )
-                else:
-                    if not group.members.filter(display_name__iexact=label).exists():
-                        SplitMember.objects.create(group=group, user=None, display_name=label[:100])
+                    },
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+            for matched in resolved_users:
+                if not group.members.filter(user=matched).exists():
+                    SplitMember.objects.create(
+                        group=group,
+                        user=matched,
+                        display_name=(matched.get_full_name() or matched.username).strip(),
+                    )
 
         return Response(_serialize_group(group, detail=True), status=status.HTTP_201_CREATED)
 
@@ -193,26 +206,26 @@ class SplitGroupMemberAddView(APIView):
 
     def post(self, request, group_id):
         group = get_object_or_404(_user_groups_qs(request.user), id=group_id)
-        label = (request.data.get("name") or request.data.get("username") or "").strip()
+        label = (request.data.get("name") or request.data.get("username") or "").strip().lstrip("@")
         if not label:
-            return Response({"detail": "Enter a name or Finubria @username."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"detail": "Enter an active Finubria @username."}, status=status.HTTP_400_BAD_REQUEST)
         matched = User.objects.filter(
-            username__iexact=label.lstrip("@"),
+            username__iexact=label,
             is_active=True,
             is_deleted=False,
         ).first()
-        if matched:
-            if group.members.filter(user=matched).exists():
-                return Response({"detail": "That member is already in this split group."}, status=status.HTTP_400_BAD_REQUEST)
-            SplitMember.objects.create(
-                group=group,
-                user=matched,
-                display_name=(matched.get_full_name() or matched.username).strip(),
+        if not matched:
+            return Response(
+                {"detail": f"User '@{label}' does not exist or is inactive on Finubria. Share the invite link instead."},
+                status=status.HTTP_404_NOT_FOUND,
             )
-        else:
-            if group.members.filter(display_name__iexact=label).exists():
-                return Response({"detail": "A member with that name is already added."}, status=status.HTTP_400_BAD_REQUEST)
-            SplitMember.objects.create(group=group, user=None, display_name=label[:100])
+        if group.members.filter(user=matched).exists():
+            return Response({"detail": f"@{matched.username} is already in this split group."}, status=status.HTTP_400_BAD_REQUEST)
+        SplitMember.objects.create(
+            group=group,
+            user=matched,
+            display_name=(matched.get_full_name() or matched.username).strip(),
+        )
 
         return Response(_serialize_group(_user_groups_qs(request.user).get(id=group.id), detail=True))
 

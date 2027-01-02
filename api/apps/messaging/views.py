@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import permissions, serializers, status
@@ -152,6 +152,9 @@ class ChatThreadSerializer(serializers.ModelSerializer):
         }
 
     def get_unread_count(self, thread):
+        unread_map = self.context.get("unread_map")
+        if unread_map is not None:
+            return unread_map.get(thread.id, 0)
         user = self.context["request"].user
         return thread.messages.filter(read_at__isnull=True).exclude(sender=user).count()
 
@@ -173,11 +176,27 @@ class ChatThreadListCreateView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        threads = ChatThread.objects.filter(
-            Q(participant_one=request.user) | Q(participant_two=request.user)
-        ).select_related("participant_one", "participant_two")
+        threads = list(
+            ChatThread.objects.filter(
+                Q(participant_one=request.user) | Q(participant_two=request.user)
+            ).select_related("participant_one", "participant_two")
+        )
+        unread_map = dict(
+            ChatMessage.objects.filter(
+                thread__in=threads,
+                read_at__isnull=True,
+            )
+            .exclude(sender=request.user)
+            .values("thread_id")
+            .annotate(c=Count("id"))
+            .values_list("thread_id", "c")
+        )
         return Response(
-            ChatThreadSerializer(threads, many=True, context={"request": request}).data
+            ChatThreadSerializer(
+                threads,
+                many=True,
+                context={"request": request, "unread_map": unread_map},
+            ).data
         )
 
     @transaction.atomic

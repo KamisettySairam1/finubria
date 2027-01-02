@@ -10,6 +10,7 @@ import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { ComboField, FormField, MoneyField } from "../components/ui/FormField";
 import { LineChart, type ChartPoint, type ChartSeries } from "../components/ui/LineChart";
 import { PageStatus } from "../components/ui/PageStatus";
+import { AppTooltip } from "../components/ui/Tooltip";
 import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 
 const QuickAddModal = lazy(() =>
@@ -47,6 +48,7 @@ const extraIncomeCategories = [
 
 function KpiCard({
   label,
+  info,
   value,
   note,
   tone = "",
@@ -54,6 +56,7 @@ function KpiCard({
   action,
 }: {
   label: string;
+  info?: string;
   value: string;
   note: string;
   tone?: "positive" | "negative" | "";
@@ -70,7 +73,20 @@ function KpiCard({
   return (
     <article className={`ov-kpi-card${health ? ` health-card-${health.tone}` : ""}`}>
       <div className="metric-label-row">
-        <span>{label}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+          {label}
+          {info && (
+            <AppTooltip content={info} delayMs={150}>
+              <button
+                type="button"
+                className="ov-info-dot"
+                aria-label={`${label} info`}
+              >
+                i
+              </button>
+            </AppTooltip>
+          )}
+        </span>
         {health && (
           <span className={`health-badge health-${health.tone}`}>{health.label}</span>
         )}
@@ -495,6 +511,7 @@ export function DashboardPage() {
             <div className="ov-kpi-grid">
               <KpiCard
                 label={isYear ? t("overview.yearlyRegularPay", "Regular income (YTD)") : t("overview.monthlyRegularPay", "Monthly regular pay")}
+                info="Your recurring take-home salary saved under Profile → Personal details. Update it anytime when your pay changes."
                 value={formatMoney(String(basePeriodNum))}
                 note={
                   isInitialLoading
@@ -517,6 +534,7 @@ export function DashboardPage() {
               />
               <KpiCard
                 label={isYear ? t("overview.extraSourcesYtd", "Extra sources (YTD)") : t("overview.extraIncomeSources", "Extra income sources")}
+                info="Bonuses, freelance earnings, dividends, or side income added using '+ Extra income' for this period."
                 value={formatMoney(String(additionalIncomeNum))}
                 note={
                   isInitialLoading
@@ -539,6 +557,7 @@ export function DashboardPage() {
               />
               <KpiCard
                 label={isYear ? t("overview.totalSpentYtd", "Total spent (YTD)") : t("overview.expensesRecorded", "Expenses recorded")}
+                info="All active expenses plus recurring monthly items. Unchecked or skipped flexible items (like a gold loan) are excluded."
                 value={formatMoney(String(expensesNum))}
                 note={
                   isInitialLoading
@@ -555,6 +574,7 @@ export function DashboardPage() {
               />
               <KpiCard
                 label={isYear ? t("overview.leftOverYear", "Left over (YTD)") : t("overview.leftOverMonth", "Left over this month")}
+                info="Total income minus recorded expenses for this period. Aim for 20%+ savings rate for a healthy buffer."
                 value={formatMoney(String(leftOverNum))}
                 note={
                   isInitialLoading
@@ -581,7 +601,12 @@ export function DashboardPage() {
           <section className="ov-explore-band" aria-label="Explore Finubria tools">
             <div className="ov-explore-head">
               <div>
-                <h2>{t("overview.exploreTitle", "Explore your money tools")}</h2>
+                <h2 style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  {t("overview.exploreTitle", "Explore your money tools")}
+                  <AppTooltip content="Quick shortcuts to split bills, verify cash agreements, write notes, calculate EMI/GST, import PDFs, track reminders, and read tax/RBI pulse blogs." delayMs={150}>
+                    <button type="button" className="ov-info-dot" aria-label="About money tools">i</button>
+                  </AppTooltip>
+                </h2>
                 <p>{t("overview.exploreSub", "Everyday shortcuts, all in one calm place")}</p>
               </div>
             </div>
@@ -718,7 +743,12 @@ export function DashboardPage() {
             />
             <div className="ov-nw-header">
               <div className="ov-nw-title-row">
-                <h2 id="networth-heading">{t("overview.netWorth", "Net Worth")}</h2>
+                <h2 id="networth-heading" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  {t("overview.netWorth", "Net Worth")}
+                  <AppTooltip content="All-time balance sheet: everything you own (bank balances, assets, money lent) minus everything you owe (loans borrowed & liabilities). Update via Personal Finance or Loans." delayMs={150}>
+                    <button type="button" className="ov-info-dot" aria-label="About Net Worth">i</button>
+                  </AppTooltip>
+                </h2>
                 <span className="ov-period-pill">{t("overview.allTime", "All-time")}</span>
               </div>
               <div className={`ov-nw-total tone-${isInitialLoading ? "neutral" : netHealth.tone}`}>

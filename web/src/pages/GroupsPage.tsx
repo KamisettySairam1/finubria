@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
-import { DataTable } from "../components/ui/DataTable";
 import { FormField } from "../components/ui/FormField";
 import { FormPanel } from "../components/ui/FormPanel";
 import { MediaPreviewModal, type PreviewMediaItem } from "../components/ui/MediaPreviewModal";
 import { PageStatus } from "../components/ui/PageStatus";
+import { useConfirmDialog } from "../components/ui/ConfirmDialogService";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
+import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 import { useFeatureConfig } from "../app/FeatureConfigContext";
 import { useSession } from "../app/SessionContext";
 import { createGroup, listGroups } from "../features/groups/api";
-import { groupColumns } from "../features/groups/metadata";
 import type { FinancialGroup, GroupInput } from "../features/groups/types";
 import { apiRequest } from "../shared/api";
 
@@ -26,6 +27,18 @@ type GroupChatMessage = {
   attachment_mime: string;
   attachment_size: number;
   created_at: string;
+};
+
+type GroupMemberDetail = {
+  id: string;
+  user_id: string;
+  username: string;
+  display_name: string;
+  avatar_url: string;
+  role: string;
+  is_owner: boolean;
+  is_me: boolean;
+  joined_at: string | null;
 };
 
 function readAsDataUrl(file: File): Promise<string> {
@@ -50,9 +63,9 @@ export function GroupsPage() {
   const { getMeta } = useFeatureConfig();
   const meta = getMeta("groups");
   const { showAlert } = useCustomAlert();
+  const { confirm } = useConfirmDialog();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [tab, setTab] = useState<"chat" | "manage">("chat");
   const [groups, setGroups] = useState<FinancialGroup[]>([]);
   const [activeGroup, setActiveGroup] = useState<FinancialGroup | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,9 +76,16 @@ export function GroupsPage() {
   const [sending, setSending] = useState(false);
   const [pendingFile, setPendingFile] = useState<{ name: string; mime: string; size: number; dataUrl: string } | null>(null);
   const [previewMedia, setPreviewMedia] = useState<PreviewMediaItem | null>(null);
+
+  // Group Info & Members modal state
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [membersList, setMembersList] = useState<GroupMemberDetail[]>([]);
+  const [isOwner, setIsOwner] = useState(false);
   const [inviteUsername, setInviteUsername] = useState("");
   const [inviting, setInviting] = useState(false);
-  const [showInvite, setShowInvite] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -74,15 +94,34 @@ export function GroupsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
+  const closeMembersModal = useCallback(() => setMembersOpen(false), []);
+  useModalScrollLock(membersOpen, closeMembersModal);
+
+  // Hide floating Calculator & AI FABs on mobile while inside active chat so Send/Attach are never overlapped
+  useEffect(() => {
+    if (activeGroup) {
+      document.body.classList.add("in-chat-view");
+    } else {
+      document.body.classList.remove("in-chat-view");
+    }
+    return () => {
+      document.body.classList.remove("in-chat-view");
+    };
+  }, [activeGroup]);
+
   async function load(signal?: AbortSignal) {
     setLoading(true);
     setLoadError(null);
     try {
       const list = await listGroups(signal);
       setGroups(list);
-      if (!activeGroup && list.length > 0 && window.innerWidth > 860) {
-        setActiveGroup(list[0]);
-      }
+      setActiveGroup((curr) => {
+        if (curr) {
+          const updated = list.find((g) => g.id === curr.id);
+          return updated ?? null;
+        }
+        return list.length > 0 && window.innerWidth > 860 ? list[0] : null;
+      });
     } catch (requestError) {
       if (!signal?.aborted) {
         setLoadError(requestError instanceof Error ? requestError.message : "Groups could not be loaded.");
@@ -125,20 +164,6 @@ export function GroupsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function handleCopyInviteLink() {
-    if (!activeGroup) return;
-    try {
-      const res = await apiRequest<{ invite_path: string }>(`/groups/${activeGroup.id}/invite-link/`);
-      const fullUrl = `${window.location.origin}${res.invite_path}`;
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(fullUrl);
-      }
-      showAlert(`Invite link copied! Share it so anyone can join ${activeGroup.name}.`, "success");
-    } catch (err) {
-      showAlert(err instanceof Error ? err.message : "Could not copy invite link.", "error");
-    }
-  }
-
   useEffect(() => {
     if (!activeGroup) return;
     const controller = new AbortController();
@@ -159,6 +184,49 @@ export function GroupsPage() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length, activeGroup?.id]);
 
+  function syncMemberCountLocal(groupId: string, count: number) {
+    setGroups((curr) =>
+      curr.map((g) => (g.id === groupId ? { ...g, member_count: count } : g)),
+    );
+    setActiveGroup((curr) =>
+      curr && curr.id === groupId ? { ...curr, member_count: count } : curr,
+    );
+  }
+
+  async function openGroupInfo(group: FinancialGroup) {
+    setMembersOpen(true);
+    setMembersLoading(true);
+    setInviteError(null);
+    try {
+      const res = await apiRequest<{
+        member_count: number;
+        is_current_user_owner: boolean;
+        members: GroupMemberDetail[];
+      }>(`/groups/${group.id}/members/`);
+      setMembersList(res.members || []);
+      setIsOwner(Boolean(res.is_current_user_owner));
+      syncMemberCountLocal(group.id, res.member_count);
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not load group members.", "error");
+    } finally {
+      setMembersLoading(false);
+    }
+  }
+
+  async function handleCopyInviteLink() {
+    if (!activeGroup) return;
+    try {
+      const res = await apiRequest<{ invite_path: string }>(`/groups/${activeGroup.id}/invite-link/`);
+      const fullUrl = `${window.location.origin}${res.invite_path}`;
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(fullUrl);
+      }
+      showAlert(`Invite link copied! Share it to join ${activeGroup.name}.`, "success");
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not copy invite link.", "error");
+    }
+  }
+
   async function submitGroup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
@@ -168,8 +236,7 @@ export function GroupsPage() {
       setActiveGroup(created);
       setForm({ name: "", purpose: "", settlement_due: null });
       setShowForm(false);
-      setTab("chat");
-      showAlert("Group created! Invite friends by @username and start chatting.", "success");
+      showAlert("Group created! Invite friends and start chatting.", "success");
     } catch (err) {
       showAlert(err instanceof Error ? err.message : "Group could not be saved.", "error");
     } finally {
@@ -181,20 +248,62 @@ export function GroupsPage() {
     e.preventDefault();
     if (!activeGroup || !inviteUsername.trim()) return;
     setInviting(true);
+    setInviteError(null);
     try {
-      const res = await apiRequest<{ detail: string }>(`/groups/${activeGroup.id}/invite/`, {
-        method: "POST",
-        csrfToken,
-        body: { username: inviteUsername.trim().replace(/^@/, "") },
-      });
+      const res = await apiRequest<{ detail: string; member_count?: number }>(
+        `/groups/${activeGroup.id}/invite/`,
+        {
+          method: "POST",
+          csrfToken,
+          body: { username: inviteUsername.trim().replace(/^@/, "") },
+        },
+      );
       setInviteUsername("");
-      setShowInvite(false);
+      if (typeof res.member_count === "number") {
+        syncMemberCountLocal(activeGroup.id, res.member_count);
+      }
       showAlert(res.detail, "success");
-      await load();
+      await openGroupInfo(activeGroup);
     } catch (err) {
-      showAlert(err instanceof Error ? err.message : "Could not invite member.", "error");
+      setInviteError(
+        err instanceof Error ? err.message : "User does not exist or is inactive on Finubria.",
+      );
     } finally {
       setInviting(false);
+    }
+  }
+
+  async function handleRemoveMember(member: GroupMemberDetail) {
+    if (!activeGroup) return;
+    const ok = await confirm({
+      title: member.is_me ? `Leave ${activeGroup.name}?` : `Remove @${member.username}?`,
+      message: member.is_me
+        ? "You will stop receiving messages from this group until someone invites you again."
+        : `${member.display_name} (@${member.username}) will be removed from this group.`,
+      confirmLabel: member.is_me ? "Leave group" : "Remove",
+      cancelLabel: "Cancel",
+    });
+    if (!ok) return;
+
+    setRemovingId(member.id);
+    try {
+      const res = await apiRequest<{ left_group: boolean; member_count: number; detail: string }>(
+        `/groups/${activeGroup.id}/members/${member.id}/`,
+        { method: "DELETE", csrfToken },
+      );
+      showAlert(res.detail, "success");
+      if (res.left_group) {
+        setMembersOpen(false);
+        setGroups((curr) => curr.filter((g) => g.id !== activeGroup.id));
+        setActiveGroup(null);
+      } else {
+        setMembersList((curr) => curr.filter((m) => m.id !== member.id));
+        syncMemberCountLocal(activeGroup.id, res.member_count);
+      }
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not update members.", "error");
+    } finally {
+      setRemovingId(null);
     }
   }
 
@@ -256,22 +365,15 @@ export function GroupsPage() {
 
   return (
     <>
-      <section className="page-heading">
+      <section className={`page-heading wa-page-head${activeGroup ? " is-mobile-hidden" : ""}`}>
         <div>
           <p className="eyebrow">{String(meta.eyebrow || "GROUPS")}</p>
           <h1>{String(meta.title || "Groups")}</h1>
           <p className="welcome-copy">
-            WhatsApp-style group chats to discuss investments, share photos or PDFs, and invite unlimited friends.
+            Private group chats to discuss investments, share photos or PDFs, and invite friends by username or link.
           </p>
         </div>
-        <div className="page-heading-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => setTab((curr) => (curr === "chat" ? "manage" : "chat"))}
-          >
-            {tab === "chat" ? "Group summary" : "Group chat"}
-          </button>
+        <div className="page-heading-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <button type="button" className="primary-button" onClick={() => setShowForm((v) => !v)}>
             + New group
           </button>
@@ -307,185 +409,257 @@ export function GroupsPage() {
 
       <PageStatus loading={false} error={loadError} onRetry={() => void load()} />
 
-      {tab === "manage" ? (
-        <section className="panel" style={{ padding: 16 }}>
-          <DataTable
-            columns={groupColumns}
-            rows={groups}
-            getRowKey={(g) => g.id}
-            emptyTitle="No groups yet"
-            emptyDescription="Create a group above to start chatting and tracking shared goals."
-          />
-        </section>
-      ) : (
-        <div className={`wa-shell${activeGroup ? " has-active" : ""}`}>
-          <aside className="panel wa-sidebar">
-            <div className="wa-sidebar-head">
-              <strong>Your groups</strong>
-              <span className="display-id-pill">{groups.length}</span>
-            </div>
-            <div className="wa-thread-list">
-              {loading && groups.length === 0 ? (
-                <p className="approval-meta" style={{ padding: "12px 14px" }}>Loading groups…</p>
-              ) : groups.length === 0 ? (
-                <p className="approval-meta" style={{ padding: "12px 14px" }}>
-                  No groups yet. Click "+ New group" to create one.
-                </p>
-              ) : (
-                groups.map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    className={`wa-thread-row${activeGroup?.id === g.id ? " active" : ""}`}
-                    onClick={() => setActiveGroup(g)}
-                  >
-                    <span className="wa-avatar is-group" aria-hidden="true">
-                      {g.name.slice(0, 2).toUpperCase()}
-                    </span>
-                    <div className="wa-thread-meta">
-                      <div className="wa-thread-top">
-                        <strong>{g.name}</strong>
-                        <small>{g.member_count} members</small>
-                      </div>
-                      <div className="wa-thread-sub">
-                        <span>{g.purpose || "Group chat & investments"}</span>
-                      </div>
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </aside>
-
-          <section className="panel wa-chat-pane">
-            {!activeGroup ? (
-              <div className="wa-empty">
-                <h3>Select a group to open chat</h3>
-                <p className="approval-meta">Share investment ideas, documents, photos, and invite any number of friends.</p>
-              </div>
+      <div className={`wa-shell${activeGroup ? " has-active" : ""}`}>
+        <aside className="panel wa-sidebar">
+          <div className="wa-sidebar-head">
+            <strong>Your groups</strong>
+            <span className="display-id-pill">{groups.length}</span>
+          </div>
+          <div className="wa-thread-list">
+            {loading && groups.length === 0 ? (
+              <p className="approval-meta" style={{ padding: "12px 14px" }}>Loading groups…</p>
+            ) : groups.length === 0 ? (
+              <p className="approval-meta" style={{ padding: "12px 14px" }}>
+                No groups yet. Click "+ New group" to create one.
+              </p>
             ) : (
-              <>
-                <div className="wa-chat-header">
-                  <button
-                    type="button"
-                    className="secondary-button wa-back-btn"
-                    onClick={() => setActiveGroup(null)}
-                    aria-label="Back to groups"
-                  >
-                    ←
-                  </button>
+              groups.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  className={`wa-thread-row${activeGroup?.id === g.id ? " active" : ""}`}
+                  onClick={() => setActiveGroup(g)}
+                >
                   <span className="wa-avatar is-group" aria-hidden="true">
+                    {g.name.slice(0, 2).toUpperCase()}
+                  </span>
+                  <div className="wa-thread-meta">
+                    <div className="wa-thread-top">
+                      <strong>{g.name}</strong>
+                      <small>{g.member_count} {g.member_count === 1 ? "member" : "members"}</small>
+                    </div>
+                    <div className="wa-thread-sub">
+                      <span>{g.purpose || "Group chat & investments"}</span>
+                    </div>
+                  </div>
+                </button>
+              ))
+            )}
+          </div>
+        </aside>
+
+        <section className="panel wa-chat-pane">
+          {!activeGroup ? (
+            <div className="wa-empty">
+              <h3>Select a group to open chat</h3>
+              <p className="approval-meta">Share investment ideas, documents, photos, and invite friends.</p>
+            </div>
+          ) : (
+            <>
+              <header className="wa-chat-header">
+                <button
+                  type="button"
+                  className="wa-header-icon-btn wa-back-btn"
+                  onClick={() => setActiveGroup(null)}
+                  aria-label="Back to groups"
+                >
+                  ←
+                </button>
+                <button
+                  type="button"
+                  className="wa-header-info-btn"
+                  onClick={() => void openGroupInfo(activeGroup)}
+                  aria-label={`View members and info for ${activeGroup.name}`}
+                >
+                  <span className="wa-avatar is-group wa-header-avatar" aria-hidden="true">
                     {activeGroup.name.slice(0, 2).toUpperCase()}
                   </span>
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="wa-header-text">
                     <strong>{activeGroup.name}</strong>
-                    <small>{activeGroup.member_count} member{activeGroup.member_count === 1 ? "" : "s"} · {activeGroup.purpose || "Encrypted group chat"}</small>
+                    <small>
+                      {activeGroup.member_count} {activeGroup.member_count === 1 ? "member" : "members"} · Tap for members
+                    </small>
                   </div>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => void handleCopyInviteLink()}
-                    >
-                      🔗 Share link
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-button"
-                      onClick={() => setShowInvite((v) => !v)}
-                    >
-                      + Invite
-                    </button>
-                  </div>
-                </div>
-
-                {showInvite && (
-                  <form className="wa-invite-bar" data-ignore-unsaved="true" onSubmit={(e) => void handleInvite(e)}>
-                    <input
-                      type="text"
-                      placeholder="Friend's Finubria @username"
-                      value={inviteUsername}
-                      onChange={(e) => setInviteUsername(e.target.value)}
-                      required
-                    />
-                    <button type="submit" className="primary-button" disabled={inviting || !inviteUsername.trim()}>
-                      {inviting ? "Adding…" : "Add to group"}
-                    </button>
-                  </form>
-                )}
-
-                <div className="wa-messages-scroll">
-                  {messages.length === 0 ? (
-                    <p className="approval-meta" style={{ textAlign: "center", marginTop: 24 }}>
-                      Start the conversation in {activeGroup.name}!
-                    </p>
-                  ) : (
-                    messages.map((m) => (
-                      <div key={m.id} className={`wa-bubble-row${m.is_mine ? " is-mine" : ""}`}>
-                        <div className="wa-bubble">
-                          {!m.is_mine && (
-                            <span className="wa-sender-name">{m.sender_display_name} (@{m.sender_username})</span>
-                          )}
-                          {m.has_attachment && (
-                            <button
-                              type="button"
-                              className="wa-att-chip"
-                              onClick={() => void openAttachment(m)}
-                            >
-                              <span aria-hidden="true">
-                                {m.attachment_mime?.startsWith("image/") ? "🖼️" : "📄"}
-                              </span>
-                              <span>{m.attachment_name || "View attachment"}</span>
-                            </button>
-                          )}
-                          {m.text && <p>{m.text}</p>}
-                          <small>{formatTime(m.created_at)}</small>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                  <div ref={endRef} />
-                </div>
-
-                {pendingFile && (
-                  <div className="wa-pending-file">
-                    <span>📎 {pendingFile.name}</span>
-                    <button type="button" className="text-link" onClick={() => setPendingFile(null)}>Remove</button>
-                  </div>
-                )}
-
-                <form className="chat-composer wa-composer" data-ignore-unsaved="true" onSubmit={(e) => void handleSend(e)}>
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept="image/*,application/pdf,.txt,.csv"
-                    hidden
-                    onChange={(e) => void handlePickFile(e)}
-                  />
+                </button>
+                <div className="wa-header-actions">
                   <button
                     type="button"
-                    className="secondary-button wa-attach-btn"
-                    title="Attach image or PDF"
-                    aria-label="Attach image or PDF"
-                    onClick={() => fileRef.current?.click()}
+                    className="wa-header-icon-btn"
+                    title="Copy invite link"
+                    aria-label="Copy invite link"
+                    onClick={() => void handleCopyInviteLink()}
                   >
-                    📎
+                    🔗
                   </button>
+                  <button
+                    type="button"
+                    className="wa-header-icon-btn"
+                    title="Members & Invite"
+                    aria-label="View members and invite"
+                    onClick={() => void openGroupInfo(activeGroup)}
+                  >
+                    👥
+                  </button>
+                </div>
+              </header>
+
+              <div className="wa-messages-scroll">
+                {messages.length === 0 ? (
+                  <p className="approval-meta" style={{ textAlign: "center", marginTop: 28 }}>
+                    Start the conversation in <strong>{activeGroup.name}</strong>!
+                  </p>
+                ) : (
+                  messages.map((m) => (
+                    <div key={m.id} className={`wa-bubble-row${m.is_mine ? " is-mine" : ""}`}>
+                      <div className="wa-bubble">
+                        {!m.is_mine && (
+                          <span className="wa-sender-name">{m.sender_display_name} (@{m.sender_username})</span>
+                        )}
+                        {m.has_attachment && (
+                          <button
+                            type="button"
+                            className="wa-att-chip"
+                            onClick={() => void openAttachment(m)}
+                          >
+                            <span aria-hidden="true">
+                              {m.attachment_mime?.startsWith("image/") ? "🖼️" : "📄"}
+                            </span>
+                            <span>{m.attachment_name || "View attachment"}</span>
+                          </button>
+                        )}
+                        {m.text && <p>{m.text}</p>}
+                        <small>{formatTime(m.created_at)}</small>
+                      </div>
+                    </div>
+                  ))
+                )}
+                <div ref={endRef} />
+              </div>
+
+              {pendingFile && (
+                <div className="wa-pending-file">
+                  <span>📎 {pendingFile.name}</span>
+                  <button type="button" className="text-link" onClick={() => setPendingFile(null)}>Remove</button>
+                </div>
+              )}
+
+              <form className="chat-composer wa-composer" data-ignore-unsaved="true" onSubmit={(e) => void handleSend(e)}>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*,application/pdf,.txt,.csv"
+                  hidden
+                  onChange={(e) => void handlePickFile(e)}
+                />
+                <button
+                  type="button"
+                  className="secondary-button wa-attach-btn"
+                  title="Attach image or PDF"
+                  aria-label="Attach image or PDF"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  📎
+                </button>
+                <input
+                  type="text"
+                  placeholder="Type a message…"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                />
+                <button type="submit" className="primary-button wa-send-btn" disabled={sending || (!draft.trim() && !pendingFile)}>
+                  {sending ? "…" : "Send"}
+                </button>
+              </form>
+            </>
+          )}
+        </section>
+      </div>
+
+      {/* Group Info & Members Modal (view members, invite, share link, remove member / leave) */}
+      {membersOpen &&
+        activeGroup &&
+        createPortal(
+          <div className="ds-modal-backdrop" role="dialog" aria-modal="true" onClick={closeMembersModal}>
+            <div className="ds-modal grp-members-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="ds-modal-header">
+                <div style={{ minWidth: 0 }}>
+                  <h2 style={{ margin: 0 }}>{activeGroup.name}</h2>
+                  <p style={{ margin: "2px 0 0", fontSize: 12.5, opacity: 0.78 }}>
+                    {activeGroup.purpose || "Private group chat"} · {activeGroup.member_count} {activeGroup.member_count === 1 ? "member" : "members"}
+                  </p>
+                </div>
+                <button className="icon-close-button" type="button" aria-label="Close" onClick={closeMembersModal}>
+                  ×
+                </button>
+              </div>
+
+              <div className="ds-modal-body" style={{ display: "grid", gap: 14 }}>
+                <form className="grp-invite-form" data-ignore-unsaved="true" onSubmit={(e) => void handleInvite(e)}>
                   <input
                     type="text"
-                    placeholder="Message group…"
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
+                    placeholder="Add member by @username"
+                    value={inviteUsername}
+                    onChange={(e) => {
+                      setInviteUsername(e.target.value);
+                      if (inviteError) setInviteError(null);
+                    }}
                   />
-                  <button type="submit" className="primary-button" disabled={sending || (!draft.trim() && !pendingFile)}>
-                    {sending ? "…" : "Send"}
+                  <button type="submit" className="primary-button" disabled={inviting || !inviteUsername.trim()}>
+                    {inviting ? "Adding…" : "Add"}
                   </button>
                 </form>
-              </>
-            )}
-          </section>
-        </div>
-      )}
+                {inviteError && <div className="inline-alert" role="alert">{inviteError}</div>}
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                  <strong style={{ fontSize: 13 }}>Members ({membersList.length || activeGroup.member_count})</strong>
+                  <button type="button" className="secondary-button" style={{ minHeight: 32, padding: "0 12px", fontSize: 12 }} onClick={() => void handleCopyInviteLink()}>
+                    🔗 Share invite link
+                  </button>
+                </div>
+
+                {membersLoading ? (
+                  <p className="approval-meta">Loading members…</p>
+                ) : (
+                  <div className="grp-member-list">
+                    {membersList.map((m) => (
+                      <div className="grp-member-row" key={m.id}>
+                        <span className="wa-avatar is-group" style={{ width: 34, height: 34, fontSize: 12 }} aria-hidden="true">
+                          {m.display_name.slice(0, 2).toUpperCase()}
+                        </span>
+                        <div className="grp-member-meta">
+                          <strong>
+                            {m.display_name}
+                            {m.is_me ? " (You)" : ""}
+                          </strong>
+                          <small>@{m.username}</small>
+                        </div>
+                        {m.is_owner ? (
+                          <span className="display-id-pill">Admin</span>
+                        ) : isOwner || m.is_me ? (
+                          <button
+                            type="button"
+                            className="row-action-button delete"
+                            disabled={removingId === m.id}
+                            onClick={() => void handleRemoveMember(m)}
+                          >
+                            {removingId === m.id ? "…" : m.is_me ? "Leave" : "Remove"}
+                          </button>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="ds-modal-footer">
+                <button type="button" className="secondary-button" onClick={closeMembersModal}>
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       <MediaPreviewModal media={previewMedia} onClose={() => setPreviewMedia(null)} />
     </>

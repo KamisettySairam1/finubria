@@ -80,6 +80,18 @@ export function MessagesPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
+  // Hide floating Calculator & AI FABs on mobile while inside active DM chat
+  useEffect(() => {
+    if (active) {
+      document.body.classList.add("in-chat-view");
+    } else {
+      document.body.classList.remove("in-chat-view");
+    }
+    return () => {
+      document.body.classList.remove("in-chat-view");
+    };
+  }, [active]);
+
   async function loadThreads(signal?: AbortSignal) {
     try {
       const list = await apiRequest<Thread[]>("/messaging/threads/", { signal });
@@ -247,7 +259,7 @@ export function MessagesPage() {
 
   return (
     <>
-      <section className="page-heading">
+      <section className={`page-heading wa-page-head${active ? " is-mobile-hidden" : ""}`}>
         <div>
           <p className="eyebrow">{String(meta.eyebrow || "MESSAGES")}</p>
           <h1>{String(meta.title || "Direct Messages")}</h1>
@@ -337,7 +349,7 @@ export function MessagesPage() {
           </div>
         </aside>
 
-        {/* Right: WhatsApp-style conversation pane */}
+        {/* Right: Conversation pane */}
         <section className="panel wa-chat-pane">
           {!active ? (
             <div className="wa-empty">
@@ -346,23 +358,23 @@ export function MessagesPage() {
             </div>
           ) : (
             <>
-              <div className="wa-chat-header">
+              <header className="wa-chat-header">
                 <button
                   type="button"
-                  className="secondary-button wa-back-btn"
+                  className="wa-header-icon-btn wa-back-btn"
                   onClick={() => setActive(null)}
                   aria-label="Back to chats"
                 >
                   ←
                 </button>
-                <span className="wa-avatar" aria-hidden="true">
+                <span className="wa-avatar wa-header-avatar" aria-hidden="true">
                   {(active.partner_display_name || active.partner_username).slice(0, 2).toUpperCase()}
                 </span>
-                <div>
+                <div className="wa-header-text">
                   <strong>{active.partner_display_name}</strong>
                   <small>@{active.partner_username} · Encrypted</small>
                 </div>
-              </div>
+              </header>
 
               <div className="wa-messages-scroll">
                 {messages.length === 0 ? (
@@ -424,7 +436,7 @@ export function MessagesPage() {
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                 />
-                <button type="submit" className="primary-button" disabled={sending || (!draft.trim() && !pendingFile)}>
+                <button type="submit" className="primary-button wa-send-btn" disabled={sending || (!draft.trim() && !pendingFile)}>
                   {sending ? "…" : "Send"}
                 </button>
               </form>

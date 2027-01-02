@@ -1,12 +1,33 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSession } from "../../app/SessionContext";
+import { getNotificationPermission, showSystemNotification } from "../../shared/pushAlerts";
 import {
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
   type NotificationItem,
 } from "./api";
+
+const PUSHED_NOTIF_KEY = "finubria-pushed-notif-ids-v1";
+
+function getPushedIds(): Set<string> {
+  try {
+    const raw = window.localStorage.getItem(PUSHED_NOTIF_KEY) || "[]";
+    const parsed = JSON.parse(raw);
+    return new Set(Array.isArray(parsed) ? parsed.slice(-120) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function savePushedIds(ids: Set<string>) {
+  try {
+    window.localStorage.setItem(PUSHED_NOTIF_KEY, JSON.stringify(Array.from(ids).slice(-120)));
+  } catch {
+    // ignore
+  }
+}
 
 export function NotificationsMenu() {
   const { csrfToken } = useSession();
@@ -15,12 +36,32 @@ export function NotificationsMenu() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const ref = useRef<HTMLDivElement>(null);
+  const initializedRef = useRef(false);
 
   async function refresh(signal?: AbortSignal) {
     try {
       const data = await listNotifications(signal);
       setUnreadCount(data.unread_count);
       setItems(data.results);
+
+      // Push system notification for newly arriving unread items (groups, messages, agreements, reminders)
+      const pushed = getPushedIds();
+      if (!initializedRef.current) {
+        initializedRef.current = true;
+        // Seed existing items on first load so we don't blast old alerts on refresh
+        for (const n of data.results) pushed.add(n.id);
+        savePushedIds(pushed);
+      } else if (getNotificationPermission() === "granted") {
+        let changed = false;
+        for (const n of data.results) {
+          if (!n.is_read && !pushed.has(n.id)) {
+            pushed.add(n.id);
+            changed = true;
+            void showSystemNotification(n.title, n.message || "Open Finubria to view details.", n.action_path || "/");
+          }
+        }
+        if (changed) savePushedIds(pushed);
+      }
     } catch {
       // ignore transient errors
     }

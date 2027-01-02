@@ -1685,3 +1685,263 @@ body[data-theme="dark"] .sub-coupon-savings-tag {
   background: rgba(22, 163, 74, 0.22);
   color: #86efac;
 }
+
+/* ---- Subtle (i) info helper icon for Overview clarity ---- */
+.ov-info-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #b6c6de;
+  background: transparent;
+  color: #546b87;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: help;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ov-info-dot:hover,
+.ov-info-dot:focus-visible {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  outline: none;
+}
+
+body[data-theme="dark"] .ov-info-dot {
+  border-color: #3f577e;
+  color: #9cb4d4;
+}
+
+body[data-theme="dark"] .ov-info-dot:hover,
+body[data-theme="dark"] .ov-info-dot:focus-visible {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+/* ---- Clean Mobile & Desktop Group Chat Header + Members Modal ---- */
+.wa-chat-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #e4ebf4;
+  min-width: 0;
+}
+
+.wa-header-info-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 10px;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wa-header-info-btn:hover {
+  background: rgba(37, 99, 235, 0.06);
+}
+
+.wa-header-avatar {
+  width: 38px !important;
+  height: 38px !important;
+  font-size: 13px !important;
+  flex: 0 0 38px !important;
+}
+
+.wa-header-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+
+.wa-header-text strong {
+  display: block;
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wa-header-text small {
+  display: block;
+  font-size: 0.72rem;
+  line-height: 1.2;
+  color: #64748b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body[data-theme="dark"] .wa-header-text small {
+  color: #9bb0cc;
+}
+
+.wa-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.wa-header-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 10px;
+  border: 1px solid #d5dfed;
+  background: #f8fafd;
+  color: #1e293b;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  flex: 0 0 36px;
+}
+
+body[data-theme="dark"] .wa-header-icon-btn {
+  background: #17243b;
+  border-color: #2f4260;
+  color: #e6eefc;
+}
+
+.wa-back-btn {
+  display: none;
+}
+
+.wa-composer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid #e4ebf4;
+}
+
+body[data-theme="dark"] .wa-composer {
+  border-color: #25344f;
+}
+
+.wa-attach-btn {
+  width: 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 !important;
+  flex: 0 0 38px !important;
+  display: inline-grid !important;
+  place-items: center !important;
+}
+
+.wa-send-btn {
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 16px !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+
+/* Group Info & Members Modal */
+.grp-members-modal {
+  max-width: 460px;
+  width: calc(100vw - 28px);
+}
+
+.grp-invite-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.grp-invite-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #cdd8e6;
+  background: #ffffff;
+  color: #13223b;
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+body[data-theme="dark"] .grp-invite-form input {
+  background: #172338;
+  border-color: #2f4260;
+  color: #eef3fb;
+}
+
+.grp-member-list {
+  display: grid;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.grp-member-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #e4ebf4;
+}
+
+body[data-theme="dark"] .grp-member-row {
+  border-color: #263854;
+}
+
+.grp-member-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+}
+
+.grp-member-meta strong,
+.grp-member-meta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grp-member-meta small {
+  font-size: 0.75rem;
+  opacity: 0.72;
+}
+
+@media (max-width: 860px) {
+  /* Hide Calculator & AI floating orbs while inside an active chat so Send/Attach are completely clear */
+  body.in-chat-view .calc-fab,
+  body.in-chat-view .ai-fab {
+    display: none !important;
+  }
+
+  .wa-page-head.is-mobile-hidden {
+    display: none !important;
+  }
+
+  .wa-shell.has-active {
+    height: calc(100dvh - 142px);
+    min-height: 420px;
+  }
+
+  .wa-back-btn {
+    display: inline-grid !important;
+  }
+}

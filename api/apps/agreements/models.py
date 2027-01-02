@@ -38,7 +38,16 @@ class MutualAgreement(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="received_agreements",
+        null=True,
+        blank=True,
     )
+    is_external = models.BooleanField(default=False)
+    external_name = models.CharField(max_length=120, blank=True, default="")
+    external_pan_encrypted = models.TextField(blank=True, default="", editable=False)
+    external_pan_masked = models.CharField(max_length=20, blank=True, default="")
+    external_description = models.TextField(blank=True, default="")
+    external_photo_encrypted = models.TextField(blank=True, default="", editable=False)
+    external_photo_mime = models.CharField(max_length=40, blank=True, default="")
     title = models.CharField(max_length=140)
     agreement_mode = models.CharField(max_length=16, choices=Mode.choices, default=Mode.VIRTUAL)
     direction = models.CharField(max_length=24, choices=Direction.choices, default=Direction.INITIATOR_PAID)
@@ -58,7 +67,10 @@ class MutualAgreement(models.Model):
         db_table = "mutual_agreement"
         ordering = ["-created_at"]
         constraints = [
-            models.CheckConstraint(condition=~Q(initiator=F("counterparty")), name="mutual_agr_distinct_users"),
+            models.CheckConstraint(
+                condition=Q(is_external=True) | ~Q(initiator=F("counterparty")),
+                name="mutual_agr_distinct_users",
+            ),
             models.CheckConstraint(condition=Q(amount__gt=0), name="mutual_agr_amount_pos"),
         ]
 

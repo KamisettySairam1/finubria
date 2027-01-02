@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useSession } from "../app/SessionContext";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { MoneyField } from "../components/ui/FormField";
+import { MediaPreviewModal, type PreviewMediaItem } from "../components/ui/MediaPreviewModal";
 import { apiRequest } from "../shared/api";
 import { formatMoney } from "../shared/formatters";
 
@@ -17,6 +18,11 @@ type MutualAgreementItem = {
   terms: string;
   reference_note: string;
   status: "pending" | "mutually_agreed" | "rejected" | "cancelled";
+  is_external: boolean;
+  external_name: string;
+  external_pan_masked: string;
+  external_description: string;
+  has_external_photo: boolean;
   initiator_username: string;
   initiator_name: string;
   counterparty_username: string;
@@ -29,6 +35,8 @@ type MutualAgreementItem = {
   can_cancel: boolean;
 };
 
+const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+
 export function AgreementsPage() {
   const { csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
@@ -38,7 +46,9 @@ export function AgreementsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [previewMedia, setPreviewMedia] = useState<PreviewMediaItem | null>(null);
 
+  const [partyMode, setPartyMode] = useState<"member" | "external">("member");
   const [username, setUsername] = useState("");
   const [title, setTitle] = useState("");
   const [amount, setAmount] = useState("");
@@ -46,6 +56,82 @@ export function AgreementsPage() {
   const [direction, setDirection] = useState<"initiator_paid" | "counterparty_paid">("initiator_paid");
   const [txDate, setTxDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [terms, setTerms] = useState("");
+
+  // External verification fields (outside app)
+  const [extName, setExtName] = useState("");
+  const [extPan, setExtPan] = useState("");
+  const [extDesc, setExtDesc] = useState("");
+  const [extPhoto, setExtPhoto] = useState<string>("");
+  const [extPhotoMime, setExtPhotoMime] = useState<string>("image/jpeg");
+  const [cameraActive, setCameraActive] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    setCameraActive(false);
+  }, []);
+
+  useEffect(() => stopCamera, [stopCamera]);
+
+  async function startCamera() {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        showAlert("Camera access is not available on this device. Use Upload photo instead.", "warning");
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment" },
+        audio: false,
+      });
+      streamRef.current = stream;
+      setCameraActive(true);
+      window.setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play();
+        }
+      }, 60);
+    } catch {
+      showAlert("Camera permission denied. Allow camera access or upload a photo.", "warning");
+    }
+  }
+
+  function capturePhoto() {
+    const video = videoRef.current;
+    if (!video) return;
+    const canvas = document.createElement("canvas");
+    const width = Math.min(960, video.videoWidth || 640);
+    const height = Math.round((width / (video.videoWidth || 640)) * (video.videoHeight || 480));
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+    setExtPhoto(dataUrl);
+    setExtPhotoMime("image/jpeg");
+    stopCamera();
+    showAlert("Verification photo captured.", "success");
+  }
+
+  function handleFileFallback(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) {
+      showAlert("Photo must be 3 MB or smaller.", "warning");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setExtPhoto(String(reader.result || ""));
+      setExtPhotoMime(file.type || "image/jpeg");
+    };
+    reader.readAsDataURL(file);
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -65,30 +151,80 @@ export function AgreementsPage() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    if (!username.trim() || !title.trim() || !amount) return;
+    if (!title.trim() || !amount) return;
+
+    const isExternal = partyMode === "external";
+    if (isExternal) {
+      if (!extName.trim()) {
+        showAlert("Enter the person's full name.", "warning");
+        return;
+      }
+      if (!PAN_RE.test(extPan.trim().toUpperCase())) {
+        showAlert("Enter a valid PAN number (format: ABCDE1234F).", "warning");
+        return;
+      }
+      if (!extDesc.trim()) {
+        showAlert("Add a description for the external verification.", "warning");
+        return;
+      }
+      if (!extPhoto) {
+        showAlert("Capture or upload a verification photo.", "warning");
+        return;
+      }
+    } else if (!username.trim()) {
+      showAlert("Enter the Finubria member's @username.", "warning");
+      return;
+    }
+
     setCreating(true);
     try {
+      const body = isExternal
+        ? {
+            is_external: true,
+            external_name: extName.trim(),
+            external_pan: extPan.trim().toUpperCase(),
+            external_description: extDesc.trim(),
+            external_photo_data: extPhoto,
+            external_photo_mime: extPhotoMime,
+            title: title.trim(),
+            amount,
+            agreement_mode: mode,
+            direction,
+            transaction_date: txDate,
+            terms: terms.trim(),
+          }
+        : {
+            is_external: false,
+            counterparty_username: username.trim().replace(/^@/, ""),
+            title: title.trim(),
+            amount,
+            agreement_mode: mode,
+            direction,
+            transaction_date: txDate,
+            terms: terms.trim(),
+          };
       const created = await apiRequest<MutualAgreementItem>("/agreements/", {
         method: "POST",
         csrfToken,
-        body: {
-          counterparty_username: username.trim().replace(/^@/, ""),
-          title: title.trim(),
-          amount,
-          agreement_mode: mode,
-          direction,
-          transaction_date: txDate,
-          terms: terms.trim(),
-        },
+        body,
       });
       setItems((curr) => [created, ...curr]);
       setUsername("");
       setTitle("");
       setAmount("");
       setTerms("");
-      showAlert(`Mutual agreement ${created.display_id} sent for approval!`, "success");
+      setExtName("");
+      setExtPan("");
+      setExtDesc("");
+      setExtPhoto("");
+      showAlert(
+        isExternal
+          ? `Externally verified agreement ${created.display_id} saved securely!`
+          : `Mutual agreement ${created.display_id} sent for approval!`,
+        "success",
+      );
     } catch (err) {
-      showAlert(err instanceof Error ? err.message : "Could not create mutual agreement.", "error");
+      showAlert(err instanceof Error ? err.message : "Could not create agreement.", "error");
     } finally {
       setCreating(false);
     }
@@ -120,6 +256,17 @@ export function AgreementsPage() {
     }
   }
 
+  async function handleViewPhoto(item: MutualAgreementItem) {
+    try {
+      const res = await apiRequest<{ name: string; mime: string; data_url: string }>(
+        `/agreements/${item.id}/photo/`,
+      );
+      setPreviewMedia({ name: res.name, mime: res.mime, dataUrl: res.data_url });
+    } catch (err) {
+      showAlert(err instanceof Error ? err.message : "Could not load verification photo.", "error");
+    }
+  }
+
   return (
     <>
       <section className="page-heading">
@@ -127,7 +274,7 @@ export function AgreementsPage() {
           <p className="eyebrow">DUAL APPROVAL</p>
           <h1>Mutual Agreements</h1>
           <p className="welcome-copy">
-            Record physical (cash) or virtual (UPI/bank) transactions with another Finubria member — once both approve, the record is locked as mutually agreed.
+            Record physical (cash) or virtual (UPI/bank) transactions — either with another Finubria member or externally verified with photo, name, and PAN.
           </p>
         </div>
       </section>
@@ -136,20 +283,123 @@ export function AgreementsPage() {
         <div className="panel-heading form-panel-heading">
           <div>
             <h2>Create mutual agreement</h2>
-            <p>Your side is signed on creation; the other member approves or rejects.</p>
+            <p>Choose whether the other person is on Finubria or outside the app.</p>
+          </div>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button
+              type="button"
+              className={partyMode === "member" ? "primary-button" : "secondary-button"}
+              onClick={() => {
+                setPartyMode("member");
+                stopCamera();
+              }}
+            >
+              Finubria member
+            </button>
+            <button
+              type="button"
+              className={partyMode === "external" ? "primary-button" : "secondary-button"}
+              onClick={() => {
+                setPartyMode("external");
+                setMode("physical");
+              }}
+            >
+              External person (Outside app)
+            </button>
           </div>
         </div>
+
         <form className="entity-form" data-ignore-unsaved="true" onSubmit={(e) => void handleCreate(e)}>
-          <label className="form-field">
-            <span>Other member @username</span>
-            <input
-              type="text"
-              placeholder="e.g. ravi_k"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-            />
-          </label>
+          {partyMode === "member" ? (
+            <label className="form-field">
+              <span>Other member @username</span>
+              <input
+                type="text"
+                placeholder="e.g. ravi_k"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                required
+              />
+            </label>
+          ) : (
+            <>
+              <label className="form-field">
+                <span>Person's full name</span>
+                <input
+                  type="text"
+                  placeholder="Full legal name"
+                  value={extName}
+                  onChange={(e) => setExtName(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="form-field">
+                <span>PAN number</span>
+                <input
+                  type="text"
+                  placeholder="ABCDE1234F"
+                  maxLength={10}
+                  value={extPan}
+                  onChange={(e) => setExtPan(e.target.value.toUpperCase())}
+                  required
+                />
+              </label>
+              <label className="form-field" style={{ gridColumn: "1 / -1" }}>
+                <span>Verification description</span>
+                <textarea
+                  rows={2}
+                  placeholder="Describe the hand-over, witnesses, or proof details."
+                  value={extDesc}
+                  onChange={(e) => setExtDesc(e.target.value)}
+                  required
+                />
+              </label>
+              <div className="form-field" style={{ gridColumn: "1 / -1", display: "grid", gap: 8 }}>
+                <span>Verification photo (encrypted in Finubria)</span>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  {!cameraActive ? (
+                    <button type="button" className="secondary-button" onClick={() => void startCamera()}>
+                      📷 Open camera
+                    </button>
+                  ) : (
+                    <>
+                      <button type="button" className="primary-button" onClick={capturePhoto}>
+                        Capture photo
+                      </button>
+                      <button type="button" className="secondary-button" onClick={stopCamera}>
+                        Stop camera
+                      </button>
+                    </>
+                  )}
+                  <label className="secondary-button" style={{ cursor: "pointer", display: "inline-flex", alignItems: "center" }}>
+                    Upload photo
+                    <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleFileFallback} />
+                  </label>
+                </div>
+                {cameraActive && (
+                  <video
+                    ref={videoRef}
+                    playsInline
+                    muted
+                    style={{ width: "100%", maxWidth: 360, borderRadius: 12, background: "#000" }}
+                  />
+                )}
+                {extPhoto && (
+                  <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                    <img
+                      src={extPhoto}
+                      alt="Verification capture"
+                      style={{ width: 120, height: 90, objectFit: "cover", borderRadius: 10 }}
+                    />
+                    <button type="button" className="text-link" onClick={() => setExtPhoto("")}>
+                      Remove photo
+                    </button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
           <label className="form-field">
             <span>Transaction title</span>
             <input
@@ -196,8 +446,12 @@ export function AgreementsPage() {
             />
           </label>
           <div className="form-actions" style={{ gridColumn: "1 / -1" }}>
-            <button type="submit" className="primary-button" disabled={creating || !username.trim() || !title.trim() || !amount}>
-              {creating ? "Sending…" : "Send for approval"}
+            <button type="submit" className="primary-button" disabled={creating || !title.trim() || !amount}>
+              {creating
+                ? "Saving…"
+                : partyMode === "external"
+                  ? "Save verified agreement"
+                  : "Send for approval"}
             </button>
           </div>
         </form>
@@ -213,7 +467,7 @@ export function AgreementsPage() {
         {loading ? (
           <p className="approval-meta">Loading agreements…</p>
         ) : items.length === 0 ? (
-          <p className="approval-meta">No mutual agreements yet. Send one above to get dual sign-off.</p>
+          <p className="approval-meta">No mutual agreements yet. Create one above to record a verified agreement.</p>
         ) : (
           <div className="agr-list">
             {items.map((item) => (
@@ -224,7 +478,9 @@ export function AgreementsPage() {
                       <span className="display-id-pill">{item.display_id}</span>
                       <span className={`status-pill status-${item.status === "mutually_agreed" ? "approved" : item.status === "pending" ? "pending" : "rejected"}`}>
                         {item.status === "mutually_agreed"
-                          ? "✓ Mutually agreed"
+                          ? item.is_external
+                            ? "✓ Externally verified"
+                            : "✓ Mutually agreed"
                           : item.status === "pending"
                             ? "Pending approval"
                             : item.status === "rejected"
@@ -234,16 +490,24 @@ export function AgreementsPage() {
                       <span className="display-id-pill">
                         {item.agreement_mode === "physical" ? "Cash / Physical" : "Virtual / Online"}
                       </span>
+                      {item.is_external && (
+                        <span className="display-id-pill">PAN: {item.external_pan_masked}</span>
+                      )}
                     </div>
                     <h3 style={{ margin: "8px 0 4px" }}>{item.title}</h3>
                     <p className="approval-meta" style={{ margin: 0 }}>
-                      {item.initiator_name} (@{item.initiator_username}) ↔ {item.counterparty_name} (@{item.counterparty_username}) · {item.transaction_date}
+                      {item.is_external
+                        ? `${item.initiator_name} ↔ ${item.external_name} (External) · ${item.transaction_date}`
+                        : `${item.initiator_name} (@${item.initiator_username}) ↔ ${item.counterparty_name} (@${item.counterparty_username}) · ${item.transaction_date}`}
                     </p>
                   </div>
                   <strong className="agr-amount">{formatMoney(item.amount)}</strong>
                 </div>
 
-                {item.terms && <p style={{ margin: "8px 0 0", fontSize: 13 }}>{item.terms}</p>}
+                {item.is_external && item.external_description && (
+                  <p style={{ margin: "6px 0 0", fontSize: 13 }}>{item.external_description}</p>
+                )}
+                {item.terms && <p style={{ margin: "6px 0 0", fontSize: 13 }}>{item.terms}</p>}
                 {item.rejection_reason && (
                   <p className="inline-alert" style={{ margin: "8px 0 0" }}>
                     Reason: {item.rejection_reason}
@@ -255,8 +519,18 @@ export function AgreementsPage() {
                     {item.initiator_approved_at ? "✓" : "○"} {item.initiator_username} approved
                   </span>
                   <span className={item.counterparty_approved_at ? "amount-safe" : "approval-meta"}>
-                    {item.counterparty_approved_at ? "✓" : "○"} {item.counterparty_username} approved
+                    {item.counterparty_approved_at ? "✓" : "○"}{" "}
+                    {item.is_external ? `${item.external_name} verified` : `${item.counterparty_username} approved`}
                   </span>
+                  {item.has_external_photo && (
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => void handleViewPhoto(item)}
+                    >
+                      View verification photo
+                    </button>
+                  )}
                 </div>
 
                 {(item.can_respond || item.can_cancel) && (
@@ -317,6 +591,8 @@ export function AgreementsPage() {
           </div>
         )}
       </section>
+
+      <MediaPreviewModal media={previewMedia} onClose={() => setPreviewMedia(null)} />
     </>
   );
 }

@@ -102,7 +102,7 @@ const ROUTE_SEO: Record<string, RouteSeo> = {
   },
   "/split": {
     title: "Split Bills & Expenses | Finubria",
-    description: "Splitwise-style shared expense tracking, debt simplification, and settlements.",
+    description: "Shared expense tracking, debt simplification, and settlements.",
     robots: "noindex, nofollow",
     canonicalPath: "/split",
   },

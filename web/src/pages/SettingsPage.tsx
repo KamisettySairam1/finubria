@@ -24,6 +24,11 @@ import {
   setActiveLocalePrefs,
 } from "../shared/formatters";
 import { ApiError } from "../shared/api";
+import {
+  getNotificationPermission,
+  requestSystemNotificationPermission,
+  showSystemNotification,
+} from "../shared/pushAlerts";
 
 const SubscriptionsModal = lazy(() =>
   import("../features/subscriptions/SubscriptionsModal").then((m) => ({
@@ -63,6 +68,10 @@ export function SettingsPage() {
   const { plans, currentSlug } = useSubscription();
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | "unsupported">(() =>
+    getNotificationPermission(),
+  );
+  const [permBusy, setPermBusy] = useState(false);
   const [accountActionOpen, setAccountActionOpen] = useState(false);
   const [accountActionBusy, setAccountActionBusy] = useState<"disable" | "delete" | null>(null);
   const [plansOpen, setPlansOpen] = useState(false);
@@ -555,6 +564,101 @@ export function SettingsPage() {
           />
         </div>
         <p className="settings-note">{t("settings.saveNote", page.saveNote)}</p>
+      </section>
+
+      <section className="panel settings-panel" style={{ marginTop: 14 }} aria-labelledby="permissions-heading">
+        <div className="panel-heading">
+          <div>
+            <h2 id="permissions-heading">Permissions</h2>
+            <p>Manage browser &amp; device alerts for groups, messages, reminders, and agreements.</p>
+          </div>
+        </div>
+        <div style={{ display: "grid", gap: 12 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              flexWrap: "wrap",
+              padding: "12px 14px",
+              borderRadius: 12,
+              border: "1px solid var(--border-subtle, #dce5f2)",
+            }}
+          >
+            <div style={{ flex: "1 1 220px" }}>
+              <strong style={{ display: "block", fontSize: 13.5 }}>Push Notifications</strong>
+              <small style={{ opacity: 0.8 }}>
+                {notifPerm === "granted"
+                  ? "Allowed — you receive alerts for reminders, group invites, new messages, and agreements."
+                  : notifPerm === "denied"
+                    ? "Blocked in your browser settings. Enable Notifications for Finubria in your browser/site settings."
+                    : notifPerm === "unsupported"
+                      ? "This browser does not support system push notifications."
+                      : "Not enabled yet — allow notifications so you never miss group messages or due alerts."}
+              </small>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span
+                className={`status-pill status-${
+                  notifPerm === "granted" ? "approved" : notifPerm === "denied" ? "rejected" : "pending"
+                }`}
+              >
+                {notifPerm === "granted"
+                  ? "Allowed"
+                  : notifPerm === "denied"
+                    ? "Blocked"
+                    : notifPerm === "unsupported"
+                      ? "Unsupported"
+                      : "Not set"}
+              </span>
+              {notifPerm !== "granted" && notifPerm !== "unsupported" && (
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={permBusy}
+                  onClick={() => {
+                    setPermBusy(true);
+                    void requestSystemNotificationPermission()
+                      .then((res) => {
+                        setNotifPerm(res);
+                        if (res === "granted") {
+                          showAlert("Push notifications enabled globally!", "success");
+                          void showSystemNotification(
+                            "Finubria notifications active",
+                            "You'll now get alerts for groups, messages, reminders, and agreements.",
+                            "/settings",
+                          );
+                        } else if (res === "denied") {
+                          showAlert("Notifications blocked. Allow them in browser site settings.", "warning");
+                        }
+                      })
+                      .finally(() => setPermBusy(false));
+                  }}
+                >
+                  {permBusy ? "Checking…" : "Allow notifications"}
+                </button>
+              )}
+              {notifPerm === "granted" && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  onClick={() => {
+                    void showSystemNotification(
+                      "Finubria Test Alert",
+                      "System notifications are working across groups, messages & reminders!",
+                      "/settings",
+                    ).then((ok) => {
+                      if (ok) showAlert("Test notification sent.", "success");
+                    });
+                  }}
+                >
+                  Test alert
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       </section>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginTop: 15 }}>
         <button

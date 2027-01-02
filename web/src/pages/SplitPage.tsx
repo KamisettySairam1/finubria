@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useSession } from "../app/SessionContext";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { MoneyField } from "../components/ui/FormField";
+import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 import { apiRequest } from "../shared/api";
 import { formatMoney } from "../shared/formatters";
 
@@ -39,13 +41,23 @@ export function SplitPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [groups, setGroups] = useState<SplitGroup[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+
+  // Clean popup modals (list stays separate at the back)
+  const [createOpen, setCreateOpen] = useState(false);
+  const [addMemberOpen, setAddMemberOpen] = useState(false);
+  const [addExpenseOpen, setAddExpenseOpen] = useState(false);
 
   const [newName, setNewName] = useState("");
   const [newMembers, setNewMembers] = useState("");
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const [addMemberName, setAddMemberName] = useState("");
+  const [addingMember, setAddingMember] = useState(false);
+  const [memberError, setMemberError] = useState<string | null>(null);
+
   const [expDesc, setExpDesc] = useState("");
   const [expAmount, setExpAmount] = useState("");
   const [paidById, setPaidById] = useState("");
@@ -54,7 +66,19 @@ export function SplitPage() {
   const [savingExp, setSavingExp] = useState(false);
   const [settlingKey, setSettlingKey] = useState<string | null>(null);
 
+  const closeModals = useCallback(() => {
+    setCreateOpen(false);
+    setAddMemberOpen(false);
+    setAddExpenseOpen(false);
+  }, []);
+  useModalScrollLock(createOpen || addMemberOpen || addExpenseOpen, closeModals);
+
   const selected = groups.find((g) => g.id === selectedId) ?? groups[0] ?? null;
+  const filteredGroups = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return groups;
+    return groups.filter((g) => g.name.toLowerCase().includes(q));
+  }, [groups, search]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,6 +96,14 @@ export function SplitPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  function replaceGroup(updated: SplitGroup) {
+    setGroups((curr) => {
+      const exists = curr.some((g) => g.id === updated.id);
+      return exists ? curr.map((g) => (g.id === updated.id ? updated : g)) : [updated, ...curr];
+    });
+    setSelectedId(updated.id);
+  }
 
   // Auto-join split group when visiting /split?join=<token>
   useEffect(() => {
@@ -96,6 +128,12 @@ export function SplitPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (selected?.members.length && !selected.members.some((m) => m.id === paidById)) {
+      setPaidById(selected.members[0].id);
+    }
+  }, [selected, paidById]);
+
   async function handleCopySplitLink() {
     if (!selected) return;
     try {
@@ -110,24 +148,11 @@ export function SplitPage() {
     }
   }
 
-  useEffect(() => {
-    if (selected?.members.length && !selected.members.some((m) => m.id === paidById)) {
-      setPaidById(selected.members[0].id);
-    }
-  }, [selected, paidById]);
-
-  function replaceGroup(updated: SplitGroup) {
-    setGroups((curr) => {
-      const exists = curr.some((g) => g.id === updated.id);
-      return exists ? curr.map((g) => (g.id === updated.id ? updated : g)) : [updated, ...curr];
-    });
-    setSelectedId(updated.id);
-  }
-
   async function handleCreateGroup(e: FormEvent) {
     e.preventDefault();
     if (!newName.trim()) return;
     setCreating(true);
+    setCreateError(null);
     try {
       const members = newMembers
         .split(",")
@@ -141,9 +166,10 @@ export function SplitPage() {
       replaceGroup(created);
       setNewName("");
       setNewMembers("");
+      setCreateOpen(false);
       showAlert(`Split group "${created.name}" created!`, "success");
     } catch (err) {
-      showAlert(err instanceof Error ? err.message : "Could not create split group.", "error");
+      setCreateError(err instanceof Error ? err.message : "Could not create split group.");
     } finally {
       setCreating(false);
     }
@@ -152,17 +178,24 @@ export function SplitPage() {
   async function handleAddMember(e: FormEvent) {
     e.preventDefault();
     if (!selected || !addMemberName.trim()) return;
+    setAddingMember(true);
+    setMemberError(null);
     try {
       const updated = await apiRequest<SplitGroup>(`/splits/${selected.id}/members/`, {
         method: "POST",
         csrfToken,
-        body: { name: addMemberName.trim() },
+        body: { username: addMemberName.trim().replace(/^@/, "") },
       });
       replaceGroup(updated);
       setAddMemberName("");
-      showAlert("Member added to split group.", "success");
+      setAddMemberOpen(false);
+      showAlert("Member verified and added to split group.", "success");
     } catch (err) {
-      showAlert(err instanceof Error ? err.message : "Could not add member.", "error");
+      setMemberError(
+        err instanceof Error ? err.message : "User does not exist or is inactive on Finubria.",
+      );
+    } finally {
+      setAddingMember(false);
     }
   }
 
@@ -176,6 +209,8 @@ export function SplitPage() {
         amount: expAmount,
         paid_by_id: paidById,
         split_type: splitType,
+        // Equal split explicitly includes EVERY member in the group (including the person adding/paying)
+        participant_ids: splitType === "equal" ? selected.members.map((m) => m.id) : undefined,
       };
       if (splitType === "exact") {
         body.shares = selected.members.map((m) => ({
@@ -192,7 +227,8 @@ export function SplitPage() {
       setExpDesc("");
       setExpAmount("");
       setExactShares({});
-      showAlert("Expense split and balances updated!", "success");
+      setAddExpenseOpen(false);
+      showAlert("Expense split equally across all members and balances updated!", "success");
     } catch (err) {
       showAlert(err instanceof Error ? err.message : "Could not add expense.", "error");
     } finally {
@@ -223,6 +259,13 @@ export function SplitPage() {
     }
   }
 
+  const parsedExpAmt = Number(expAmount) || 0;
+  const totalParticipants = selected?.members.length ?? 0;
+  const equalSharePreview =
+    splitType === "equal" && parsedExpAmt > 0 && totalParticipants > 0
+      ? parsedExpAmt / totalParticipants
+      : 0;
+
   return (
     <>
       <section className="page-heading">
@@ -230,40 +273,55 @@ export function SplitPage() {
           <p className="eyebrow">SHARED EXPENSES</p>
           <h1>Split</h1>
           <p className="welcome-copy">
-            Split trips, rent, dinners, or shared bills equally or by exact amounts — see who owes whom and settle up cleanly.
+            Split trips, rent, or bills equally (including you) or by exact amounts — see who owes whom and settle up cleanly.
           </p>
+        </div>
+        <div className="page-heading-actions" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <input
+            type="search"
+            placeholder="Search groups…"
+            aria-label="Search split groups"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{
+              height: 36,
+              padding: "0 12px",
+              borderRadius: 9,
+              border: "1px solid var(--border-subtle, #cdd8e6)",
+              background: "var(--surface-1, #fff)",
+              color: "inherit",
+              fontSize: 13,
+              minWidth: 160,
+            }}
+          />
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => {
+              setCreateError(null);
+              setCreateOpen(true);
+            }}
+          >
+            + New split group
+          </button>
         </div>
       </section>
 
       <div className="split-layout">
         <aside className="panel split-sidebar">
-          <form className="split-create-form" data-ignore-unsaved="true" onSubmit={(e) => void handleCreateGroup(e)}>
-            <strong style={{ fontSize: 13 }}>New split group</strong>
-            <input
-              type="text"
-              placeholder="e.g. Goa Trip, Flat 402"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              required
-            />
-            <input
-              type="text"
-              placeholder="Friends / @usernames (comma separated)"
-              value={newMembers}
-              onChange={(e) => setNewMembers(e.target.value)}
-            />
-            <button type="submit" className="primary-button" disabled={creating || !newName.trim()}>
-              {creating ? "Creating…" : "+ Create split group"}
-            </button>
-          </form>
-
+          <div className="wa-sidebar-head" style={{ marginBottom: 8 }}>
+            <strong>Your split groups</strong>
+            <span className="display-id-pill">{filteredGroups.length}</span>
+          </div>
           <div className="split-group-list">
             {loading && groups.length === 0 ? (
               <p className="approval-meta">Loading split groups…</p>
-            ) : groups.length === 0 ? (
-              <p className="approval-meta">No split groups yet. Create your first one above.</p>
+            ) : filteredGroups.length === 0 ? (
+              <p className="approval-meta">
+                {search ? "No matching split groups." : "No split groups yet. Click + New split group above."}
+              </p>
             ) : (
-              groups.map((g) => (
+              filteredGroups.map((g) => (
                 <button
                   key={g.id}
                   type="button"
@@ -282,7 +340,7 @@ export function SplitPage() {
           {!selected ? (
             <div className="panel" style={{ padding: 28, textAlign: "center" }}>
               <h2>Create a group to start splitting</h2>
-              <p className="approval-meta">Add friends by name or Finubria @username — even if they haven't joined yet.</p>
+              <p className="approval-meta">Click <strong>+ New split group</strong> at the top to add friends by Finubria @username or share an invite link.</p>
             </div>
           ) : (
             <>
@@ -290,24 +348,31 @@ export function SplitPage() {
                 <div>
                   <h2>{selected.name}</h2>
                   <p className="approval-meta">
-                    Total spend: <strong>{formatMoney(selected.total_spend)}</strong> · {selected.member_count} members
+                    Total spend: <strong>{formatMoney(selected.total_spend)}</strong> · {selected.member_count} member{selected.member_count === 1 ? "" : "s"}
                   </p>
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <button
+                    type="button"
+                    className="secondary-button"
+                    onClick={() => {
+                      setMemberError(null);
+                      setAddMemberName("");
+                      setAddMemberOpen(true);
+                    }}
+                  >
+                    + Add person
+                  </button>
                   <button type="button" className="secondary-button" onClick={() => void handleCopySplitLink()}>
                     🔗 Share link
                   </button>
-                  <form className="split-inline-member" data-ignore-unsaved="true" onSubmit={(e) => void handleAddMember(e)}>
-                    <input
-                      type="text"
-                      placeholder="Add name or @username"
-                      value={addMemberName}
-                      onChange={(e) => setAddMemberName(e.target.value)}
-                    />
-                    <button type="submit" className="secondary-button" disabled={!addMemberName.trim()}>
-                      + Add person
-                    </button>
-                  </form>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => setAddExpenseOpen(true)}
+                  >
+                    + Add expense
+                  </button>
                 </div>
               </div>
 
@@ -364,42 +429,197 @@ export function SplitPage() {
               </div>
 
               <div className="panel" style={{ padding: 16 }}>
-                <h3 style={{ margin: "0 0 10px", fontSize: 14 }}>Add shared expense</h3>
-                <form className="split-expense-form" data-ignore-unsaved="true" onSubmit={(e) => void handleAddExpense(e)}>
-                  <input
-                    type="text"
-                    placeholder="What was this expense? (e.g. Dinner, Cab)"
-                    value={expDesc}
-                    onChange={(e) => setExpDesc(e.target.value)}
-                    required
-                  />
+                <h3 style={{ margin: "0 0 10px", fontSize: 14 }}>Activity</h3>
+                {selected.expenses.length === 0 ? (
+                  <p className="approval-meta">No expenses recorded yet. Click <strong>+ Add expense</strong> above.</p>
+                ) : (
+                  <div className="split-expense-list">
+                    {selected.expenses.map((exp) => (
+                      <div className={`split-expense-row${exp.is_settlement ? " is-settlement" : ""}`} key={exp.id}>
+                        <div>
+                          <strong>{exp.description}</strong>
+                          <small>
+                            {exp.expense_date} ·{" "}
+                            {exp.is_settlement
+                              ? "Settlement"
+                              : `Paid by ${exp.paid_by_name} · ${exp.split_type === "equal" ? `Equal (${exp.shares.length} people)` : "Exact"}`}
+                          </small>
+                        </div>
+                        <strong className={exp.is_settlement ? "amount-safe" : ""}>{formatMoney(exp.amount)}</strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+
+      {/* Modal 1: Create new split group */}
+      {createOpen &&
+        createPortal(
+          <div className="ds-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setCreateOpen(false)}>
+            <div className="ds-modal" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+              <div className="ds-modal-header">
+                <h2>New split group</h2>
+                <button className="icon-close-button" type="button" aria-label="Close" onClick={() => setCreateOpen(false)}>×</button>
+              </div>
+              <form className="ds-modal-form" data-ignore-unsaved="true" onSubmit={(e) => void handleCreateGroup(e)}>
+                <div className="ds-modal-body" style={{ display: "grid", gap: 12 }}>
+                  <label className="form-field">
+                    <span>Group name</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. Goa Trip, Flat 402"
+                      value={newName}
+                      onChange={(e) => setNewName(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label className="form-field">
+                    <span>Active Finubria @usernames (optional, comma separated)</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. ravi_k, priya_m"
+                      value={newMembers}
+                      onChange={(e) => {
+                        setNewMembers(e.target.value);
+                        if (createError) setCreateError(null);
+                      }}
+                    />
+                    <small style={{ opacity: 0.72 }}>
+                      Only verified Finubria accounts are added. You can also share an invite link right after creation.
+                    </small>
+                  </label>
+                  {createError && <div className="inline-alert" role="alert">{createError}</div>}
+                </div>
+                <div className="ds-modal-footer">
+                  <button type="button" className="secondary-button" onClick={() => setCreateOpen(false)}>Cancel</button>
+                  <button type="submit" className="primary-button" disabled={creating || !newName.trim()}>
+                    {creating ? "Creating…" : "Create group"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Modal 2: Add verified person */}
+      {addMemberOpen &&
+        selected &&
+        createPortal(
+          <div className="ds-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setAddMemberOpen(false)}>
+            <div className="ds-modal" style={{ maxWidth: 420 }} onClick={(e) => e.stopPropagation()}>
+              <div className="ds-modal-header">
+                <h2>Add person to {selected.name}</h2>
+                <button className="icon-close-button" type="button" aria-label="Close" onClick={() => setAddMemberOpen(false)}>×</button>
+              </div>
+              <form className="ds-modal-form" data-ignore-unsaved="true" onSubmit={(e) => void handleAddMember(e)}>
+                <div className="ds-modal-body" style={{ display: "grid", gap: 12 }}>
+                  <label className="form-field">
+                    <span>Finubria @username</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. ravi_k"
+                      value={addMemberName}
+                      onChange={(e) => {
+                        setAddMemberName(e.target.value);
+                        if (memberError) setMemberError(null);
+                      }}
+                      required
+                    />
+                    <small style={{ opacity: 0.72 }}>
+                      We verify this username exists and is active before adding them.
+                    </small>
+                  </label>
+                  {memberError && <div className="inline-alert" role="alert">{memberError}</div>}
+                </div>
+                <div className="ds-modal-footer">
+                  <button type="button" className="secondary-button" onClick={() => setAddMemberOpen(false)}>Cancel</button>
+                  <button type="submit" className="primary-button" disabled={addingMember || !addMemberName.trim()}>
+                    {addingMember ? "Verifying…" : "Verify & add"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Modal 3: Add shared expense (equal split includes all members including creator) */}
+      {addExpenseOpen &&
+        selected &&
+        createPortal(
+          <div className="ds-modal-backdrop" role="dialog" aria-modal="true" onClick={() => setAddExpenseOpen(false)}>
+            <div className="ds-modal" style={{ maxWidth: 500 }} onClick={(e) => e.stopPropagation()}>
+              <div className="ds-modal-header">
+                <h2>Add shared expense</h2>
+                <button className="icon-close-button" type="button" aria-label="Close" onClick={() => setAddExpenseOpen(false)}>×</button>
+              </div>
+              <form className="ds-modal-form" data-ignore-unsaved="true" onSubmit={(e) => void handleAddExpense(e)}>
+                <div className="ds-modal-body" style={{ display: "grid", gap: 12 }}>
+                  <label className="form-field">
+                    <span>Description</span>
+                    <input
+                      type="text"
+                      placeholder="e.g. Dinner, Cab, Groceries"
+                      value={expDesc}
+                      onChange={(e) => setExpDesc(e.target.value)}
+                      required
+                    />
+                  </label>
                   <MoneyField
                     id="split-exp-amount"
-                    label="Amount"
+                    label="Total amount"
                     value={expAmount}
                     onValueChange={setExpAmount}
-                    placeholder="1,200"
+                    placeholder="3,000"
                     required
                   />
-                  <label className="form-field">
-                    <span>Paid by</span>
-                    <select value={paidById} onChange={(e) => setPaidById(e.target.value)}>
-                      {selected.members.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.display_name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="form-field">
-                    <span>Split mode</span>
-                    <select value={splitType} onChange={(e) => setSplitType(e.target.value as "equal" | "exact")}>
-                      <option value="equal">Equally among all</option>
-                      <option value="exact">Exact amounts</option>
-                    </select>
-                  </label>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                    <label className="form-field">
+                      <span>Paid by</span>
+                      <select value={paidById} onChange={(e) => setPaidById(e.target.value)}>
+                        {selected.members.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.display_name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="form-field">
+                      <span>Split mode</span>
+                      <select value={splitType} onChange={(e) => setSplitType(e.target.value as "equal" | "exact")}>
+                        <option value="equal">Equally among all ({selected.members.length})</option>
+                        <option value="exact">Exact amounts</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  {splitType === "equal" && (
+                    <div
+                      style={{
+                        padding: "10px 12px",
+                        borderRadius: 10,
+                        background: "rgba(37,99,235,0.08)",
+                        fontSize: 12.8,
+                      }}
+                    >
+                      {equalSharePreview > 0 ? (
+                        <>
+                          <strong>{formatMoney(expAmount)}</strong> ÷ <strong>{totalParticipants}</strong> people (includes you) ={" "}
+                          <strong>{formatMoney(equalSharePreview.toFixed(2))} each</strong>
+                        </>
+                      ) : (
+                        <>Split equally among all <strong>{totalParticipants}</strong> member{totalParticipants === 1 ? "" : "s"} in this group (including you).</>
+                      )}
+                    </div>
+                  )}
+
                   {splitType === "exact" && (
-                    <div className="split-exact-grid" style={{ gridColumn: "1 / -1" }}>
+                    <div className="split-exact-grid">
                       {selected.members.map((m) => (
                         <label key={m.id} className="form-field">
                           <span>{m.display_name}'s share</span>
@@ -415,38 +635,18 @@ export function SplitPage() {
                       ))}
                     </div>
                   )}
-                  <div className="form-actions" style={{ gridColumn: "1 / -1" }}>
-                    <button type="submit" className="primary-button" disabled={savingExp || !expDesc.trim() || !expAmount}>
-                      {savingExp ? "Saving…" : "Add expense"}
-                    </button>
-                  </div>
-                </form>
-              </div>
-
-              <div className="panel" style={{ padding: 16 }}>
-                <h3 style={{ margin: "0 0 10px", fontSize: 14 }}>Activity</h3>
-                {selected.expenses.length === 0 ? (
-                  <p className="approval-meta">No expenses recorded yet.</p>
-                ) : (
-                  <div className="split-expense-list">
-                    {selected.expenses.map((exp) => (
-                      <div className={`split-expense-row${exp.is_settlement ? " is-settlement" : ""}`} key={exp.id}>
-                        <div>
-                          <strong>{exp.description}</strong>
-                          <small>
-                            {exp.expense_date} · {exp.is_settlement ? "Settlement" : `Paid by ${exp.paid_by_name} (${exp.split_type})`}
-                          </small>
-                        </div>
-                        <strong className={exp.is_settlement ? "amount-safe" : ""}>{formatMoney(exp.amount)}</strong>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </section>
-      </div>
+                </div>
+                <div className="ds-modal-footer">
+                  <button type="button" className="secondary-button" onClick={() => setAddExpenseOpen(false)}>Cancel</button>
+                  <button type="submit" className="primary-button" disabled={savingExp || !expDesc.trim() || !expAmount}>
+                    {savingExp ? "Saving…" : "Save expense"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

@@ -102,7 +102,7 @@ export function ActiveSessionsPanel() {
     }
   }
 
-  const otherActiveCount = data
+  const otherActiveCount = Array.isArray(data?.active_sessions)
     ? data.active_sessions.filter((s) => !s.is_current_session).length
     : 0;
 

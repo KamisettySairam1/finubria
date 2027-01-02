@@ -117,7 +117,10 @@ function formatCalcNumber(num: number): string {
 
 export function FloatingCalculator() {
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<"calc" | "emi">("calc");
+  const [tab, setTab] = useState<"calc" | "emi" | "gst">("calc");
+  const [gstAmount, setGstAmount] = useState("1000");
+  const [gstRate, setGstRate] = useState("18");
+  const [gstMode, setGstMode] = useState<"exclusive" | "inclusive">("exclusive");
   const [expr, setExpr] = useState("0");
   const [justEvaluated, setJustEvaluated] = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -457,6 +460,20 @@ export function FloatingCalculator() {
   const fmtSmart = (val: number) =>
     formatMoney(val.toFixed(Math.abs(val) < 100 ? 2 : Math.abs(val) < 10000 ? 2 : 0));
 
+  const gstResult = useMemo(() => {
+    const amt = Number(gstAmount);
+    const rate = Number(gstRate);
+    if (!Number.isFinite(amt) || amt <= 0 || !Number.isFinite(rate) || rate < 0 || rate > 100) return null;
+    if (gstMode === "exclusive") {
+      const tax = (amt * rate) / 100;
+      const total = amt + tax;
+      return { base: amt, tax, cgst: tax / 2, sgst: tax / 2, igst: tax, total };
+    }
+    const base = amt / (1 + rate / 100);
+    const tax = amt - base;
+    return { base, tax, cgst: tax / 2, sgst: tax / 2, igst: tax, total: amt };
+  }, [gstAmount, gstRate, gstMode]);
+
   const prettyExpr = expr.replace(/\d+(?:\.\d+)?/g, (m) => {
     const [i, d] = m.split(".");
     const fi = i.length > 3 ? `${i.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",")},${i.slice(-3)}` : i;
@@ -515,6 +532,15 @@ export function FloatingCalculator() {
               >
                 Quick EMI
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "gst"}
+                className={`calc-tab${tab === "gst" ? " active" : ""}`}
+                onClick={() => setTab("gst")}
+              >
+                GST
+              </button>
             </div>
             <button
               className="icon-close-button on-dark"
@@ -527,7 +553,85 @@ export function FloatingCalculator() {
             </button>
           </div>
 
-          {tab === "calc" ? (
+          {tab === "gst" ? (
+            <div className="calc-emi-body">
+              <div className="calc-mode-toggle" role="group" aria-label="GST calculation mode">
+                <button
+                  type="button"
+                  className={gstMode === "exclusive" ? "active is-pay" : ""}
+                  onClick={() => setGstMode("exclusive")}
+                >
+                  + Add GST
+                </button>
+                <button
+                  type="button"
+                  className={gstMode === "inclusive" ? "active is-earn" : ""}
+                  onClick={() => setGstMode("inclusive")}
+                >
+                  − Remove GST
+                </button>
+              </div>
+              <label className="calc-emi-field">
+                <span>{gstMode === "exclusive" ? "Base amount (₹)" : "GST-inclusive amount (₹)"}</span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={formatMoneyInput(gstAmount)}
+                  onChange={(e) => setGstAmount(sanitizeMoneyInput(e.target.value))}
+                  placeholder="1,000"
+                />
+              </label>
+              <div className="calc-emi-field">
+                <span>GST slab (%)</span>
+                <div className="calc-method-row" style={{ gridTemplateColumns: "repeat(4, 1fr)" }}>
+                  {["5", "12", "18", "28"].map((slab) => (
+                    <button
+                      key={slab}
+                      type="button"
+                      className={gstRate === slab ? "active" : ""}
+                      onClick={() => setGstRate(slab)}
+                    >
+                      {slab}%
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.5"
+                  value={gstRate}
+                  onChange={(e) => setGstRate(e.target.value)}
+                  placeholder="Custom %"
+                  style={{ marginTop: 6 }}
+                />
+              </div>
+              {gstResult && (
+                <div className="calc-emi-results">
+                  <div className="calc-emi-main">
+                    <span>Total GST ({gstRate}%)</span>
+                    <strong>{fmtSmart(gstResult.tax)}</strong>
+                  </div>
+                  <div className="calc-emi-sub">
+                    <span>Base price</span>
+                    <strong>{fmtSmart(gstResult.base)}</strong>
+                  </div>
+                  <div className="calc-emi-sub">
+                    <span>CGST ({(Number(gstRate) / 2).toFixed(1)}%) / SGST ({(Number(gstRate) / 2).toFixed(1)}%)</span>
+                    <span>{fmtSmart(gstResult.cgst)} each</span>
+                  </div>
+                  <div className="calc-emi-sub">
+                    <span>IGST ({gstRate}%)</span>
+                    <span>{fmtSmart(gstResult.igst)}</span>
+                  </div>
+                  <div className="calc-emi-sub">
+                    <span><strong>{gstMode === "exclusive" ? "Total payable" : "Final bill"}</strong></span>
+                    <strong>{fmtSmart(gstResult.total)}</strong>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : tab === "calc" ? (
             <>
               <div className="calc-screen">
                 {history.length > 0 && (

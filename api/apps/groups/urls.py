@@ -6,6 +6,8 @@ from .views import (
     GroupInviteLinkView,
     GroupInviteMemberView,
     GroupJoinByTokenView,
+    GroupMemberRemoveView,
+    GroupMembersView,
     GroupMessageAttachmentView,
     GroupMessagesView,
     GroupViewSet,
@@ -20,6 +22,8 @@ router.register("", GroupViewSet, basename="group")
 urlpatterns = [
     path("join/<str:token>/", GroupJoinByTokenView.as_view(), name="group-join-token"),
     path("<uuid:group_id>/invite-link/", GroupInviteLinkView.as_view(), name="group-invite-link"),
+    path("<uuid:group_id>/members/", GroupMembersView.as_view(), name="group-members"),
+    path("<uuid:group_id>/members/<uuid:member_id>/", GroupMemberRemoveView.as_view(), name="group-member-remove"),
     path("<uuid:group_id>/messages/", GroupMessagesView.as_view(), name="group-messages"),
     path(
         "<uuid:group_id>/messages/<uuid:message_id>/attachment/",
