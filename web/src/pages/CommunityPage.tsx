@@ -10,6 +10,7 @@ import { FormPanel } from "../components/ui/FormPanel";
 import { PageStatus } from "../components/ui/PageStatus";
 import { ReportHoverButton } from "../features/complaints/ReportModal";
 import { formatMoney, formatOptionLabel } from "../shared/formatters";
+import { getSwr, setSwr } from "../shared/swrCache";
 import {
   addPostComment,
   createPost,
@@ -69,8 +70,10 @@ export function CommunityPage() {
   const { showAlert } = useCustomAlert();
   const { confirm } = useConfirmDialog();
   const [tab, setTab] = useState<CommunityTab>("feed");
-  const [posts, setPosts] = useState<MarketplacePost[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [posts, setPosts] = useState<MarketplacePost[]>(
+    () => getSwr<MarketplacePost[]>("community:posts") ?? [],
+  );
+  const [loading, setLoading] = useState(() => !getSwr<MarketplacePost[]>("community:posts"));
   const [error, setError] = useState<string | null>(null);
   const [filterType, setFilterType] = useState("");
   const [search, setSearch] = useState("");
@@ -198,7 +201,9 @@ export function CommunityPage() {
   useModalScrollLock(viewingPortfolio !== null, closePortfolioModal);
 
   async function loadFeed(signal?: AbortSignal) {
-    setLoading(true);
+    const isDefault = !filterType && !search.trim();
+    const hasCache = isDefault && Boolean(getSwr<MarketplacePost[]>("community:posts"));
+    if (!hasCache) setLoading(true);
     setError(null);
     try {
       const data = await listPosts(
@@ -206,8 +211,9 @@ export function CommunityPage() {
         signal,
       );
       setPosts(data);
+      if (isDefault) setSwr("community:posts", data);
     } catch (err) {
-      if (!signal?.aborted) {
+      if (!signal?.aborted && !hasCache) {
         setError(err instanceof Error ? err.message : "Could not load community posts.");
       }
     } finally {

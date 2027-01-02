@@ -2087,7 +2087,18 @@ body[data-theme="dark"] .agr-party-btn.active {
 
 /* ---- Global Header Background Sync Indicator ---- */
 .header-sync-btn {
+  display: inline-grid !important;
+  place-items: center !important;
+  flex: 0 0 auto !important;
   transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+@media (max-width: 440px) {
+  .header-sync-btn {
+    width: 32px !important;
+    height: 32px !important;
+    padding: 0 !important;
+  }
 }
 
 .header-sync-btn.is-syncing {

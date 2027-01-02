@@ -4,6 +4,7 @@ import { useSession } from "../app/SessionContext";
 import { useCustomAlert } from "../components/ui/CustomAlertService";
 import { useModalScrollLock } from "../components/ui/useModalScrollLock";
 import { PageStatus } from "../components/ui/PageStatus";
+import { getSwr, setSwr } from "../shared/swrCache";
 import {
   getBlogDetail,
   listBlogs,
@@ -27,12 +28,20 @@ const IMPACT_LABELS: Record<string, string> = {
 export function BlogsPage() {
   const { csrfToken } = useSession();
   const { showAlert } = useCustomAlert();
-  const [blogs, setBlogs] = useState<BlogSummary[]>([]);
-  const [categories, setCategories] = useState<string[]>(["All"]);
+  const initialCache = getSwr<{
+    results: BlogSummary[];
+    categories: string[];
+    has_pro_access: boolean;
+    is_admin: boolean;
+  }>("blogs:All");
+  const [blogs, setBlogs] = useState<BlogSummary[]>(() => initialCache?.results ?? []);
+  const [categories, setCategories] = useState<string[]>(
+    () => (initialCache?.categories ? ["All", ...initialCache.categories] : ["All"]),
+  );
   const [activeCategory, setActiveCategory] = useState("All");
-  const [hasPro, setHasPro] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [hasPro, setHasPro] = useState(() => Boolean(initialCache?.has_pro_access));
+  const [isAdmin, setIsAdmin] = useState(() => Boolean(initialCache?.is_admin));
+  const [loading, setLoading] = useState(() => !initialCache);
   const [error, setError] = useState<string | null>(null);
 
   const [selectedBlog, setSelectedBlog] = useState<BlogDetail | null>(null);
@@ -55,7 +64,22 @@ export function BlogsPage() {
   useModalScrollLock(showPublish, () => setShowPublish(false));
 
   async function load(cat = activeCategory, signal?: AbortSignal) {
-    setLoading(true);
+    const key = `blogs:${cat}`;
+    const cached = getSwr<{
+      results: BlogSummary[];
+      categories: string[];
+      has_pro_access: boolean;
+      is_admin: boolean;
+    }>(key);
+    if (cached) {
+      setBlogs(cached.results || []);
+      setCategories(["All", ...(cached.categories || [])]);
+      setHasPro(Boolean(cached.has_pro_access));
+      setIsAdmin(Boolean(cached.is_admin));
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await listBlogs(cat, signal);
@@ -63,8 +87,14 @@ export function BlogsPage() {
       setCategories(["All", ...(res.categories || [])]);
       setHasPro(Boolean(res.has_pro_access));
       setIsAdmin(Boolean(res.is_admin));
+      setSwr(key, {
+        results: res.results || [],
+        categories: res.categories || [],
+        has_pro_access: Boolean(res.has_pro_access),
+        is_admin: Boolean(res.is_admin),
+      });
     } catch (err) {
-      if (!signal?.aborted) {
+      if (!signal?.aborted && !cached) {
         setError(err instanceof Error ? err.message : "Could not load Finance Pulse blogs.");
       }
     } finally {

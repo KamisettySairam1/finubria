@@ -184,8 +184,11 @@ export function DashboardPage() {
     ) => {
       const summaryKey = `overview:${targetPeriod}:${targetYear}:${targetMonth}`;
       const cachedSummary = getSwr<FinancialSummary>(summaryKey);
-      if (silent || cachedSummary) {
-        if (cachedSummary) setSummary(cachedSummary);
+      if (cachedSummary) {
+        setSummary(cachedSummary);
+        setLoading(false);
+        setRefreshing(false);
+      } else if (silent) {
         setRefreshing(true);
       } else {
         setLoading(true);
@@ -233,12 +236,16 @@ export function DashboardPage() {
         listTransactions(),
       ]).then(
         ([financialSummary, transactionRecords]) => {
+          const summaryKey = `overview:${period}:${selectedYear}:${selectedMonth}`;
+          setSwr(summaryKey, financialSummary);
           setSummary((curr) =>
             curr && JSON.stringify(curr) === JSON.stringify(financialSummary)
               ? curr
               : financialSummary,
           );
           const topFive = transactionRecords.slice(0, 5);
+          setSwr("overview:recent_tx", topFive);
+          setSwr("transactions", transactionRecords);
           setTransactions((curr) =>
             JSON.stringify(curr) === JSON.stringify(topFive) ? curr : topFive,
           );
@@ -827,8 +834,8 @@ export function DashboardPage() {
             <div className="ov-profile-strip">
               <span>
                 <strong>Profile salary baseline:</strong>{" "}
-                Annual gross {!summary ? zeroMoney : summary.annual_gross_income === null ? "not set" : formatMoney(summary.annual_gross_income)} · Monthly take-home{" "}
-                {!summary ? zeroMoney : summary.monthly_take_home_income === null ? "not set" : formatMoney(summary.monthly_take_home_income)}
+                Annual gross {!summary ? zeroMoney : summary.annual_gross_income == null ? "not set" : formatMoney(summary.annual_gross_income)} · Monthly take-home{" "}
+                {!summary ? zeroMoney : summary.monthly_take_home_income == null ? "not set" : formatMoney(summary.monthly_take_home_income)}
               </span>
               <Link className="text-link" to="/settings">Update monthly pay →</Link>
             </div>

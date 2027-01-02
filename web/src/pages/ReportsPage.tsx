@@ -7,21 +7,34 @@ import { reportPage } from "../features/reports/metadata";
 import { getFinancialSummary } from "../features/reports/api";
 import type { FinancialSummary } from "../features/reports/types";
 import { formatMoney } from "../shared/formatters";
+import { getSwr, setSwr } from "../shared/swrCache";
 
 export function ReportsPage() {
   const { getMeta } = useFeatureConfig();
   const meta = getMeta("reports");
-  const [summary, setSummary] = useState<FinancialSummary | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState<FinancialSummary | null>(
+    () => getSwr<FinancialSummary>("reports:summary") ?? getSwr<FinancialSummary>(`overview:month:${new Date().getFullYear()}:${new Date().getMonth() + 1}`) ?? null,
+  );
+  const [loading, setLoading] = useState(
+    () => !(getSwr<FinancialSummary>("reports:summary") ?? getSwr<FinancialSummary>(`overview:month:${new Date().getFullYear()}:${new Date().getMonth() + 1}`)),
+  );
   const [error, setError] = useState<string | null>(null);
 
   async function load(signal?: AbortSignal) {
-    setLoading(true);
+    const hasCache = Boolean(
+      getSwr<FinancialSummary>("reports:summary") ??
+        getSwr<FinancialSummary>(`overview:month:${new Date().getFullYear()}:${new Date().getMonth() + 1}`),
+    );
+    if (!hasCache) setLoading(true);
     setError(null);
     try {
-      setSummary(await getFinancialSummary(signal));
+      const data = await getFinancialSummary(signal);
+      setSummary(data);
+      setSwr("reports:summary", data);
     } catch (requestError) {
-      if (!signal?.aborted) setError(requestError instanceof Error ? requestError.message : "Reports could not be loaded.");
+      if (!signal?.aborted && !hasCache) {
+        setError(requestError instanceof Error ? requestError.message : "Reports could not be loaded.");
+      }
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
@@ -30,7 +43,14 @@ export function ReportsPage() {
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
-    return () => controller.abort();
+    const onSync = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    window.addEventListener("app:sync-tick", onSync);
+    return () => {
+      controller.abort();
+      window.removeEventListener("app:sync-tick", onSync);
+    };
   }, []);
 
   const points: ChartPoint[] = (summary?.monthly_cash_flow ?? []).map((month) => ({
